@@ -84,13 +84,18 @@ class OrderGenerator {
 
   int64_t random_price() {
     if (cfg_.far_price_pct != 0 && below(100) < cfg_.far_price_pct) {
-      // Unsigned arithmetic so the span is right even for a range straddling zero by 2^63.
-      const uint64_t far_span =
-          static_cast<uint64_t>(cfg_.far_price_max) - static_cast<uint64_t>(cfg_.far_price_min) + 1;
-      return static_cast<int64_t>(static_cast<uint64_t>(cfg_.far_price_min) + below(far_span));
+      return uniform_in(cfg_.far_price_min, cfg_.far_price_max);
     }
-    const uint64_t span = static_cast<uint64_t>(cfg_.price_max - cfg_.price_min) + 1;
-    return cfg_.price_min + static_cast<int64_t>(below(span));
+    return uniform_in(cfg_.price_min, cfg_.price_max);
+  }
+
+  // Uniform in [lo, hi], lo <= hi. Unsigned arithmetic, so the span cannot overflow even for a
+  // range straddling zero by 2^63. The full int64 range has a span of 2^64, which wraps to 0;
+  // every raw 64-bit value is then a valid price.
+  int64_t uniform_in(int64_t lo, int64_t hi) {
+    const uint64_t span = static_cast<uint64_t>(hi) - static_cast<uint64_t>(lo) + 1;
+    const uint64_t offset = span == 0 ? rng_() : below(span);
+    return static_cast<int64_t>(static_cast<uint64_t>(lo) + offset);
   }
 
   uint32_t random_qty() {

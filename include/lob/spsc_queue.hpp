@@ -141,8 +141,10 @@ class alignas(kCacheLineBytes) SpscQueue {
   // push or pop will succeed; call try_push / try_pop and look at the result. Exact only when no
   // other thread is using the queue.
   std::size_t size_approx() const {
-    // head first: counters only grow, so a tail read after it is never smaller than head.
-    const uint64_t head = head_.load(std::memory_order_relaxed);
+    // head first, with acquire: it pairs with the consumer's release store of head_, which comes
+    // after the consumer saw tail_ at least that high. So the tail read below is never smaller than
+    // head, from any thread. (With a relaxed load a third thread could see a newer head than tail.)
+    const uint64_t head = head_.load(std::memory_order_acquire);
     const uint64_t tail = tail_.load(std::memory_order_relaxed);
     return static_cast<std::size_t>(std::min<uint64_t>(tail - head, capacity_));
   }
