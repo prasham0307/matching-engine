@@ -40,6 +40,7 @@ A limit order book matching engine in C++20 (one order book per symbol, routed b
 
 ## Requirements
 
+- Linux (tested on Ubuntu 24.04 under WSL2)
 - g++ 13 or another C++20 compiler
 - CMake 3.20 or newer
 - Internet access on the first configure (GoogleTest and Google Benchmark are fetched)
