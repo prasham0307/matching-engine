@@ -1,7 +1,9 @@
 # Results
 
 Latency numbers for the order book, one row per change. Every row is measured with the same
-harness, seed and operation count so rows are comparable.
+harness, seed and operation count, so runs within one session are comparable. Rows from different
+sessions are not on one scale, because the machine switches between a slow and a fast state; the
+re-measure table in Optimization 3 puts all four versions on one scale.
 
 ## Machine
 
