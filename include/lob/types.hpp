@@ -9,6 +9,8 @@ enum class Side : uint8_t { Buy, Sell };
 // Prices are integer ticks. seq is an arrival counter used for time priority (never a clock).
 struct Order {
   uint64_t id;
+  // Unused: OrderBook and NaiveMatcher always store 0 here. MatchingEngine keeps each resting
+  // order's symbol in its own id table, not in this field.
   uint32_t symbol;
   Side side;
   int64_t price;
