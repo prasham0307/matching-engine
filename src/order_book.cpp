@@ -102,17 +102,17 @@ std::optional<int64_t> OrderBook::best_bid() const { return bids_.best_price(); 
 
 std::optional<int64_t> OrderBook::best_ask() const { return asks_.best_price(); }
 
-uint32_t OrderBook::total_qty_at(Side side, int64_t price) const {
+uint64_t OrderBook::total_qty_at(Side side, int64_t price) const {
   const PriceLevel* level = side == Side::Buy ? bids_.find(price) : asks_.find(price);
-  return level == nullptr ? 0u : static_cast<uint32_t>(level->totalQty);
+  return level == nullptr ? 0 : level->totalQty;
 }
 
-std::vector<std::pair<int64_t, uint32_t>> OrderBook::depth(Side side) const {
+std::vector<std::pair<int64_t, uint64_t>> OrderBook::depth(Side side) const {
   const auto snapshot = side == Side::Buy ? bids_.snapshot() : asks_.snapshot();
-  std::vector<std::pair<int64_t, uint32_t>> levels;
+  std::vector<std::pair<int64_t, uint64_t>> levels;
   levels.reserve(snapshot.size());
   for (const auto& [price, level] : snapshot) {
-    levels.emplace_back(price, static_cast<uint32_t>(level->totalQty));
+    levels.emplace_back(price, level->totalQty);
   }
   return levels;
 }

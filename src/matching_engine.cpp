@@ -101,9 +101,9 @@ std::optional<int64_t> MatchingEngine::best_ask(uint32_t symbol) const {
   return b ? b->best_ask() : std::nullopt;
 }
 
-uint32_t MatchingEngine::total_qty_at(uint32_t symbol, Side side, int64_t price) const {
+uint64_t MatchingEngine::total_qty_at(uint32_t symbol, Side side, int64_t price) const {
   const OrderBook* b = book(symbol);
-  return b ? b->total_qty_at(side, price) : 0u;
+  return b ? b->total_qty_at(side, price) : 0;
 }
 
 bool MatchingEngine::check_invariants() const {

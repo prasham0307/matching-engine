@@ -59,7 +59,7 @@ Release build (`-O3`, also the default build type):
     cmake --build build-release -j
     ctest --test-dir build-release --output-on-failure
 
-There are 185 tests. The fuzz test runs 6 seeds. The default is 40,000 operations per seed in Debug and 250,000 in Release for the main scenario, and `FUZZ_OPS` overrides it.
+There are 187 tests. The fuzz test runs 6 seeds. The default is 40,000 operations per seed in Debug and 250,000 in Release for the main scenario, and `FUZZ_OPS` overrides it.
 
 ## Run the demo
 

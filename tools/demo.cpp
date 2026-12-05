@@ -22,7 +22,7 @@ namespace {
 using lob::Side;
 using lob::Trade;
 using Trades = std::vector<Trade>;
-using Level = std::pair<int64_t, uint32_t>;
+using Level = std::pair<int64_t, uint64_t>;
 
 // The demo accepts prices in this range only. It keeps the NaiveMatcher display (which scans a
 // price range) cheap and rules out nonsense input.
@@ -312,11 +312,11 @@ class Demo {
       const auto [lo, hi] = *range_;
       if (side == Side::Buy) {
         for (int64_t p = hi; p >= lo; --p) {
-          if (const uint32_t q = m_.total_qty_at(side, p); q > 0) out.emplace_back(p, q);
+          if (const uint64_t q = m_.total_qty_at(side, p); q > 0) out.emplace_back(p, q);
         }
       } else {
         for (int64_t p = lo; p <= hi; ++p) {
-          if (const uint32_t q = m_.total_qty_at(side, p); q > 0) out.emplace_back(p, q);
+          if (const uint64_t q = m_.total_qty_at(side, p); q > 0) out.emplace_back(p, q);
         }
       }
       return out;

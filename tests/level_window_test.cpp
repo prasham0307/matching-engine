@@ -17,7 +17,7 @@ using lob::OrderBook;
 using lob::Side;
 using lob::Trade;
 using Trades = std::vector<Trade>;
-using Levels = std::vector<std::pair<int64_t, uint32_t>>;
+using Levels = std::vector<std::pair<int64_t, uint64_t>>;
 
 // Window [100, 108): 100..107 in window, everything else is the slow path.
 constexpr int64_t kBase = 100;

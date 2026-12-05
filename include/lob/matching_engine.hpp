@@ -81,7 +81,7 @@ class MatchingEngine {
 
   std::optional<int64_t> best_bid(uint32_t symbol) const;
   std::optional<int64_t> best_ask(uint32_t symbol) const;
-  uint32_t total_qty_at(uint32_t symbol, Side side, int64_t price) const;
+  uint64_t total_qty_at(uint32_t symbol, Side side, int64_t price) const;
 
   // Orders resting across all symbols.
   std::size_t resting_orders() const { return ids_.size(); }

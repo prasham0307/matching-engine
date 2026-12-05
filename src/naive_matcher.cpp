@@ -104,8 +104,8 @@ std::optional<int64_t> NaiveMatcher::best_ask() const {
   return best;
 }
 
-uint32_t NaiveMatcher::total_qty_at(Side side, int64_t price) const {
-  uint32_t total = 0;
+uint64_t NaiveMatcher::total_qty_at(Side side, int64_t price) const {
+  uint64_t total = 0;
   for (const Order& o : book_) {
     if (o.side == side && o.price == price) total += o.remaining;
   }

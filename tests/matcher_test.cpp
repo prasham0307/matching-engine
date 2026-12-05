@@ -326,7 +326,22 @@ TYPED_TEST(MatcherTest, InvariantsHoldAfterEveryOperationInScriptedSequence) {
   EXPECT_EQ(m.best_ask(), 90);
 }
 
-using Levels = std::vector<std::pair<int64_t, uint32_t>>;
+// Two orders of 4,000,000,000 on one level total 8,000,000,000, which does not fit in 32 bits.
+// The level total must not wrap.
+TYPED_TEST(MatcherTest, LevelTotalAboveFourBillionDoesNotWrap) {
+  auto& m = this->m;
+  EXPECT_TRUE(m.submit_limit(1, Side::Sell, 101, 4'000'000'000u).empty());
+  EXPECT_TRUE(m.submit_limit(2, Side::Sell, 101, 4'000'000'000u).empty());
+  EXPECT_EQ(m.total_qty_at(Side::Sell, 101), 8'000'000'000u);
+  if constexpr (requires { m.depth(Side::Sell); }) {
+    const auto levels = m.depth(Side::Sell);
+    ASSERT_EQ(levels.size(), 1u);
+    EXPECT_EQ(levels[0].first, 101);
+    EXPECT_EQ(levels[0].second, 8'000'000'000u);
+  }
+}
+
+using Levels = std::vector<std::pair<int64_t, uint64_t>>;
 
 TEST(OrderBookDepth, ListsLevelsBestPriceFirst) {
   OrderBook book;

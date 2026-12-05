@@ -21,7 +21,7 @@ class NaiveMatcher {
 
   std::optional<int64_t> best_bid() const;
   std::optional<int64_t> best_ask() const;
-  uint32_t total_qty_at(Side side, int64_t price) const;
+  uint64_t total_qty_at(Side side, int64_t price) const;
 
   // Inspection helpers, used by the fuzz test to measure how often operations hit the book.
   bool is_resting(uint64_t id) const;
