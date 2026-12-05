@@ -571,7 +571,12 @@ Overall about 1.7x on the baseline workload. The last step reads +8% here and +1
 | Simulated mispredicts per op | 4.27 (200k), 4.49 (5M) | 2.73, 2.96 |
 | Window of 21 ticks, 5M | | 216, 0.00, 1.63, 2.96 (identical) |
 
-The engine now performs no heap allocation at all in the measured region. Price-level cost per op
+The engine no longer allocates per operation, but it is not quite zero: the raw profile
+(`after_levels_callgrind_5m.callgrind`) records 36 allocator calls from the program in the 5M measured
+ops (20 `operator new[]` and 16 `operator new`, which reach `malloc` 51 times in all). The 20
+`operator new[]` calls, and the 5 `operator new` calls the profile attributes to a caller, come from
+`OrderBook::rest`, where the order pool adds a 4096-slot chunk each time the book grows past its
+previous peak (81,137 orders rest at the end of the run). That rounds to 0.00 calls per op. Price-level cost per op
 (5M): `std::map` 51.9 own instructions plus 38.8 for its node allocations (90.7) became 20.5 for the
 array and bitmap plus 1.4 for `empty()` checks on the unused fallback map (21.9). The matching loop and
 book logic stayed at 96 (95 after), the id index at 31, the trade-vector logic at 19 to 25 (some

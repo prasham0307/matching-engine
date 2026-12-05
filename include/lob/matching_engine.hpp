@@ -40,7 +40,9 @@ struct EngineConfig {
 // Allocation: the engine allocates only when it sees a symbol for the first time (a new
 // OrderBook, plus its pool chunks and index), and when one of its two flat tables outgrows its
 // presized capacity (a rare slow path, see FlatMap). Routing, matching, cancelling and modifying
-// existing symbols allocates nothing here; OrderBook itself allocates nothing on the hot path.
+// existing symbols allocates nothing here. OrderBook does not allocate per operation, but its order
+// pool adds a chunk whenever a book grows past its previous peak (about 36 allocator calls in the
+// 5M-op benchmark), and an out-of-window price takes the allocating slow path.
 //
 // Trades carry no symbol. The symbol is the argument of submit_limit / submit_market, and for
 // modify it is symbol_of(id), read before the call.
