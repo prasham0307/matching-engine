@@ -21,7 +21,8 @@ if(LOB_TSAN)
   target_link_options(lob_flags INTERFACE -fsanitize=thread)
 else()
   target_compile_options(lob_flags INTERFACE
-    $<$<CONFIG:Debug>:-Wall -Wextra -Wpedantic -fsanitize=address,undefined -fno-omit-frame-pointer>
+    -Wall -Wextra -Wpedantic
+    $<$<CONFIG:Debug>:-fsanitize=address,undefined -fno-omit-frame-pointer>
     $<$<CONFIG:Release>:-O3>)
   target_link_options(lob_flags INTERFACE
     $<$<CONFIG:Debug>:-fsanitize=address,undefined>)

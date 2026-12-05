@@ -77,7 +77,7 @@ void print_help() {
       "  modify ID PRICE QTY         cancel and resubmit with the same id (goes to the back\n"
       "                              of the queue); QTY 0 cancels the order\n"
       "  book                        show the book\n"
-      "  scenario quiz               reset and load the Session 0 example book\n"
+      "  scenario quiz               reset and load the example book from the README\n"
       "  help, quit\n"
       "Prices are integer ticks in [" << kMinPrice << ", " << kMaxPrice << "], quantities are\n"
       "positive integers.\n";
