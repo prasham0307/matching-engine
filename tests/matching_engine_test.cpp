@@ -337,3 +337,90 @@ TEST(MatchingEngine, RandomizedThreeSymbolsAgainstPerSymbolOracles) {
 }
 
 }  // namespace
+
+namespace {
+
+TEST(MatchingEngine, AddSymbolSetsThatBooksWindowOnly) {
+  EngineConfig cfg;
+  cfg.window_ticks = 64;
+  MatchingEngine e(cfg);
+  EXPECT_TRUE(e.add_symbol(kA, 1000));
+  EXPECT_FALSE(e.add_symbol(kA, 5000));  // already has a book: nothing changes
+  EXPECT_EQ(e.book(kA)->window_base(), 1000);
+  EXPECT_EQ(e.book(kA)->window_ticks(), 64u);
+  limit(e, kB, 1, Side::Buy, 10, 5);     // a book created on first sight keeps the config's base
+  EXPECT_EQ(e.book(kB)->window_base(), 0);
+  EXPECT_EQ(e.symbols(), (std::vector<uint32_t>{kA, kB}));
+  EXPECT_EQ(lob::centred_window_base(1032, 64), 1000);
+}
+
+// Two symbols whose prices are a million ticks apart, each with its window centred on its first
+// price, under random limit, market, cancel and modify orders. Every result is checked against one
+// NaiveMatcher per symbol, and no order may take the out-of-window path.
+TEST(MatchingEngine, FarApartSymbolsInTheirOwnWindowsAgainstPerSymbolOracles) {
+  const std::map<uint32_t, int64_t> centre = {{kA, 30600}, {kB, 1030600}};
+  EngineConfig cfg;
+  cfg.window_ticks = 256;
+  MatchingEngine e(cfg);
+  for (const auto& [sym, mid] : centre) ASSERT_TRUE(e.add_symbol(sym, lob::centred_window_base(mid, 256)));
+
+  std::map<uint32_t, NaiveMatcher> oracle;
+  std::map<uint64_t, uint32_t> owner;  // id -> the symbol it was submitted on (ids are never reused)
+  std::mt19937_64 rng(42);
+  const auto pick = [&](uint64_t n) { return std::uniform_int_distribution<uint64_t>(0, n - 1)(rng); };
+  uint64_t next_id = 1, trades = 0, cancel_hits = 0, modify_hits = 0;
+  Trades got;
+  for (int step = 0; step < 50000; ++step) {
+    const uint32_t sym = pick(2) == 0 ? kA : kB;
+    const Side side = pick(2) == 0 ? Side::Buy : Side::Sell;
+    const int64_t price = centre.at(sym) + static_cast<int64_t>(pick(41)) - 20;
+    const uint32_t qty = static_cast<uint32_t>(1 + pick(100));
+    const uint64_t roll = pick(100);
+    Trades want;
+    if (roll < 60) {
+      const uint64_t id = next_id++;
+      owner[id] = sym;
+      e.submit_limit(sym, id, side, price, qty, got);
+      want = oracle[sym].submit_limit(id, side, price, qty);
+    } else if (roll < 65) {
+      const uint64_t id = next_id++;
+      owner[id] = sym;
+      e.submit_market(sym, id, side, qty, got);
+      want = oracle[sym].submit_market(id, side, qty);
+    } else if (roll < 85) {
+      const uint64_t id = 1 + pick(next_id);  // sometimes an id never used
+      got.clear();
+      const bool hit = e.cancel(id);
+      const auto it = owner.find(id);
+      ASSERT_EQ(hit, it != owner.end() && oracle[it->second].cancel(id)) << "step " << step;
+      cancel_hits += hit;
+    } else {
+      const uint64_t id = 1 + pick(next_id);  // sometimes an id never used
+      const auto it = owner.find(id);
+      const int64_t new_price = it == owner.end() ? price : centre.at(it->second) + static_cast<int64_t>(pick(41)) - 20;
+      const bool hit = e.modify(id, new_price, qty, got);
+      const bool want_hit = it != owner.end() && oracle[it->second].is_resting(id);
+      ASSERT_EQ(hit, want_hit) << "step " << step;
+      if (want_hit) want = oracle[it->second].modify(id, new_price, qty);
+      modify_hits += hit;
+    }
+    ASSERT_EQ(got, want) << "step " << step;
+    trades += got.size();
+    if (step % 1000 == 0) {
+      for (const auto& [s, mid] : centre) {
+        ASSERT_EQ(e.best_bid(s), oracle[s].best_bid()) << "step " << step;
+        ASSERT_EQ(e.best_ask(s), oracle[s].best_ask()) << "step " << step;
+      }
+      ASSERT_TRUE(e.check_invariants());
+    }
+  }
+  for (const auto& [s, mid] : centre) {
+    EXPECT_EQ(e.book(s)->window_base(), mid - 128);
+    EXPECT_EQ(e.book(s)->out_of_window_orders(), 0u) << "symbol " << s;
+  }
+  EXPECT_GT(trades, 10000u);
+  EXPECT_GT(cancel_hits, 1000u);
+  EXPECT_GT(modify_hits, 500u);
+}
+
+}  // namespace

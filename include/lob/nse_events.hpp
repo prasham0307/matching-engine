@@ -29,6 +29,13 @@
 // Modify quantities: NSE's modify sets the order's new open (remaining) quantity (inference (b) in
 // nse_fao.hpp, decided by orders ...24812 and ...19185 in NSE's sample), which is what a Modify
 // event takes, so the NSE quantity is passed on as is. No correction for fills is needed.
+//
+// Prices: events carry prices in ticks of 5 paise (kTickPaise), the NSE price divided by 5. Every
+// order and trade price in NSE's sample is a multiple of 5 paise (299,942 non-zero limit prices,
+// 300,000 trade prices, no exception), and ticks put a book's prices 5 times closer together, so
+// more of them fit its price window. A record whose price is not a multiple of 5 paise is skipped
+// and counted. Multiply by kTickPaise to get paise back wherever prices are shown or compared with
+// NSE's.
 
 #include <cstdint>
 #include <map>
@@ -52,8 +59,12 @@ enum class SkipReason : uint8_t {
   UnknownOrder,
   OrderNumberInUse,
   AfterCancel,
+  OffTick,
 };
-inline constexpr int kSkipReasonCount = 8;
+inline constexpr int kSkipReasonCount = 9;
+
+// Paise per price tick in events (see Prices above).
+inline constexpr int64_t kTickPaise = 5;
 
 const char* skip_reason_text(SkipReason reason);
 

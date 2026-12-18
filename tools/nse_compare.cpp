@@ -9,7 +9,9 @@
 // 1. Every order record goes through the same EventConverter as nse_convert. The events whose
 //    record time is inside the window are applied to a MatchingEngine in process, in file order.
 //    The window runs from the first to the last order record on a real contract; contracts whose
-//    symbol contains NSETEST are exchange test records and are left out everywhere.
+//    symbol contains NSETEST are exchange test records and are left out everywhere. Each
+//    contract's book has its price window centred on its first limit price, and engine prices
+//    (5-paise ticks) are turned back into paise before they are compared or shown.
 // 2. NSE trades inside the window (by the trade record's time) are selected.
 // 3. Engine and NSE trades are matched by (contract, buy order number, sell order number): first
 //    same price and quantity (exact), then any other trade of the same pair (different price or
@@ -283,6 +285,7 @@ int main(int argc, char** argv) {
     Rec& rec = history[p.key][p.index];
     rec.applied = true;
     out.clear();
+    lob::replay::centre_new_window(engine, e, config.window_ticks);  // each contract near its prices
     switch (e.kind) {
       case EventKind::Limit:
         side_of[e.id] = e.side;
@@ -309,7 +312,7 @@ int main(int argc, char** argv) {
       const bool taker_buys = side_of.at(t.takerId) == Side::Buy;
       et.buy = taker_buys ? t.takerId : t.makerId;
       et.sell = taker_buys ? t.makerId : t.takerId;
-      et.price = t.price;
+      et.price = t.price * lob::nse::kTickPaise;  // engine ticks back to paise, as NSE's trades
       et.qty = t.qty;
       engine_trades.push_back(et);
     }

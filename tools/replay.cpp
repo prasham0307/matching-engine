@@ -1,6 +1,6 @@
 // lob_replay: replay a text file of order events through the MatchingEngine, or generate one.
 //
-//   lob_replay INPUT [--trades PATH|-] [--verify] [--resting N] [--base B] [--window W]
+//   lob_replay INPUT [--trades PATH|-] [--verify] [--resting N] [--base B | --centre-windows] [--window W]
 //   lob_replay --generate OUTPUT --events N --symbols S [--seed X]
 //
 // Exit status: 0 success, 1 --verify found a difference, 2 bad usage or a malformed input line,
@@ -22,7 +22,8 @@ namespace {
 
 void print_usage(const char* argv0) {
   std::fprintf(stderr,
-               "usage: %s INPUT [--trades PATH|-] [--verify] [--resting N] [--base B] [--window W]\n"
+               "usage: %s INPUT [--trades PATH|-] [--verify] [--resting N] [--base B | --centre-windows]\n"
+               "       [--window W]\n"
                "       %s --generate OUTPUT --events N --symbols S [--seed X]\n"
                "\n"
                "Replay mode reads one event per line (CSV):\n"
@@ -38,6 +39,8 @@ void print_usage(const char* argv0) {
                "                  difference (slow: NaiveMatcher scans its whole book)\n"
                "  --resting N     expected resting orders, to size the engine (default 65536)\n"
                "  --base B        first tick of each book's price window (default 0)\n"
+               "  --centre-windows  centre each book's window on the price of its symbol's first\n"
+               "                  limit order instead (for real prices far from 0)\n"
                "  --window W      ticks in the window (default 4096); other prices are slower\n"
                "  --generate      write a generated event file instead of replaying one\n",
                argv0, argv0);
@@ -61,6 +64,8 @@ struct Args {
   uint64_t seed = 1;
   uint64_t resting = 65536;
   int64_t base = 0;
+  bool base_given = false;
+  bool centre_windows = false;
   uint64_t window = lob::OrderBook::kDefaultWindowTicks;
 };
 
@@ -109,6 +114,9 @@ bool parse_args(int argc, char** argv, Args& a) {
       if (!number(a.resting, "--resting")) return false;
     } else if (arg == "--base") {
       if (!number(a.base, "--base")) return false;
+      a.base_given = true;
+    } else if (arg == "--centre-windows") {
+      a.centre_windows = true;
     } else if (arg == "--window") {
       if (!number(a.window, "--window")) return false;
     } else if (!arg.empty() && arg.front() == '-' && arg != "-") {
@@ -134,6 +142,9 @@ bool parse_args(int argc, char** argv, Args& a) {
       std::fprintf(stderr, "error: --verify and --trades apply to replay mode, not --generate\n");
       return false;
     }
+  } else if (a.base_given && a.centre_windows) {
+    std::fprintf(stderr, "error: --base and --centre-windows both set the window base; give one\n");
+    return false;
   } else if (a.input.empty()) {
     std::fprintf(stderr, "error: no input file given\n");
     return false;
@@ -196,6 +207,7 @@ int run_replay(const Args& a) {
   options.engine.expected_resting_per_symbol = a.resting / 4 + 1024;
   options.engine.window_base = a.base;
   options.engine.window_ticks = static_cast<std::size_t>(a.window);
+  options.centre_windows = a.centre_windows;
 
   const auto start = std::chrono::steady_clock::now();
   const lob::replay::ReplayResult r = lob::replay::replay(in, options);

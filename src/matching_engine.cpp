@@ -19,14 +19,23 @@ const OrderBook* MatchingEngine::book(uint32_t symbol) const {
   return slot ? &books_[*slot] : nullptr;
 }
 
-OrderBook& MatchingEngine::book_for(uint32_t symbol) {
-  if (OrderBook* existing = find_book(symbol)) return *existing;
+OrderBook& MatchingEngine::create_book(uint32_t symbol, int64_t window_base) {
   // First sight of this symbol: the only place the engine allocates on the routing path.
-  books_.emplace_back(config_.expected_resting_per_symbol, config_.window_base,
-                      config_.window_ticks);
+  books_.emplace_back(config_.expected_resting_per_symbol, window_base, config_.window_ticks);
   symbols_.push_back(symbol);
   symbol_slot_.insert(symbol, static_cast<uint32_t>(books_.size() - 1));
   return books_.back();
+}
+
+OrderBook& MatchingEngine::book_for(uint32_t symbol) {
+  if (OrderBook* existing = find_book(symbol)) return *existing;
+  return create_book(symbol, config_.window_base);
+}
+
+bool MatchingEngine::add_symbol(uint32_t symbol, int64_t window_base) {
+  if (find_book(symbol) != nullptr) return false;
+  create_book(symbol, window_base);
+  return true;
 }
 
 void MatchingEngine::settle(const OrderBook& book, uint32_t symbol, uint64_t taker_id,

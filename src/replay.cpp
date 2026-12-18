@@ -280,6 +280,14 @@ std::size_t format_trade(char* buf, const Trade& t, uint32_t symbol) {
   return static_cast<std::size_t>(p - buf);
 }
 
+bool centre_new_window(MatchingEngine& engine, const Event& event, std::size_t window_ticks) {
+  if (event.kind != EventKind::Limit || event.qty == 0 || engine.has_symbol(event.symbol) ||
+      engine.symbol_of(event.id)) {
+    return false;
+  }
+  return engine.add_symbol(event.symbol, centred_window_base(event.price, window_ticks));
+}
+
 ReplayResult replay(std::istream& in, const ReplayOptions& options) {
   ReplayResult result;
   MatchingEngine engine(options.engine);
@@ -322,6 +330,7 @@ ReplayResult replay(std::istream& in, const ReplayOptions& options) {
     switch (ev.kind) {
       case EventKind::Limit:
         if (ev.qty == 0 || engine.symbol_of(ev.id)) ++result.rejected_orders;
+        if (options.centre_windows) centre_new_window(engine, ev, options.engine.window_ticks);
         engine.submit_limit(ev.symbol, ev.id, ev.side, ev.price, ev.qty, trades);
         break;
       case EventKind::Market:

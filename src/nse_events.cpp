@@ -12,6 +12,7 @@ const char* skip_reason_text(SkipReason reason) {
     case SkipReason::UnknownOrder: return "modify or cancel of an order with no entry in the file";
     case SkipReason::OrderNumberInUse: return "entry whose order number another contract already uses";
     case SkipReason::AfterCancel: return "record after the order's cancel";
+    case SkipReason::OffTick: return "price not a multiple of the 5-paise tick";
   }
   return "?";
 }
@@ -20,6 +21,7 @@ std::optional<SkipReason> unsupported(const OrderRecord& r) {
   if (r.record_indicator == "PO") return SkipReason::PreOpen;
   if (r.spread_type != '*') return SkipReason::Spread;
   if (r.stop_loss) return SkipReason::StopLoss;
+  if (r.limit_price % kTickPaise != 0) return SkipReason::OffTick;
   return std::nullopt;
 }
 
@@ -56,7 +58,7 @@ EventConverter::Result EventConverter::convert(const OrderRecord& r) {
       return result;
     }
     e.kind = r.market ? replay::EventKind::Market : replay::EventKind::Limit;
-    e.price = r.market ? 0 : r.limit_price;
+    e.price = r.market ? 0 : r.limit_price / kTickPaise;
     e.qty = r.volume_original;
     result.events.push_back(e);
     if (r.ioc) {
@@ -92,7 +94,7 @@ EventConverter::Result EventConverter::convert(const OrderRecord& r) {
     result.events.push_back(cancel);
   } else {
     e.kind = replay::EventKind::Modify;
-    e.price = r.limit_price;
+    e.price = r.limit_price / kTickPaise;
     e.qty = r.volume_original;
     result.events.push_back(e);
     if (r.ioc) {

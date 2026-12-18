@@ -84,10 +84,19 @@ class Oracle {
 std::optional<std::string> diff_outcomes(const std::vector<Trade>& engine_trades, bool engine_found,
                                          const Oracle::Outcome& oracle);
 
+// If `event` is a limit order the engine will accept (quantity above 0, id not resting) for a symbol
+// with no book yet, creates that book with its price window centred on the order's price and
+// returns true. Otherwise does nothing. Call it just before applying the event. A rejected order
+// creates no book, as in MatchingEngine::submit_limit.
+bool centre_new_window(MatchingEngine& engine, const Event& event, std::size_t window_ticks);
+
 struct ReplayOptions {
   bool verify = false;                // also run every event through the Oracle
   std::ostream* trade_log = nullptr;  // trade lines are written here if set (the hash is always computed)
-  EngineConfig engine;                // sizing of the MatchingEngine
+  EngineConfig engine;                // sizing and price window of the MatchingEngine
+  // Centre each book's window on its symbol's first limit price (centre_new_window) instead
+  // of starting it at engine.window_base. For real prices far from 0.
+  bool centre_windows = false;
 };
 
 struct SymbolSummary {

@@ -14,7 +14,9 @@
 // (remaining) quantity, which is what lob_replay's MODIFY takes (inference (b) in nse_fao.hpp,
 // decided by orders ...24812 and ...19185 in NSE's sample).
 //
-// Prices are written in paise, one tick per paisa.
+// Prices are written in ticks of 5 paise (multiply by 5 for paise; see lob/nse_events.hpp), and so
+// are the prices in lob_replay's trade log for this file. Replay it with --centre-windows: NSE
+// prices are far from tick 0, where the default window starts.
 //
 // Exit status: 0 success, 2 bad usage or a malformed input line, 3 a file could not be opened or
 // written.
@@ -73,7 +75,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "error: cannot write %s\n", output.c_str());
     return 3;
   }
-  out << "# converted by nse_convert from an NSE F&O order file; prices in paise, symbols in "
+  out << "# converted by nse_convert from an NSE F&O order file; prices in 5-paise ticks, symbols in "
       << contracts_path << "\n";
 
   lob::nse::EventConverter converter;

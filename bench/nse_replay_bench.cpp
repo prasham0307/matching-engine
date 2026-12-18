@@ -10,6 +10,9 @@
 // (printed, not counted): the very first run is several times slower while it first touches the
 // memory of 2,000-odd books.
 //
+// Each contract's book gets its price window centred on its first limit price (centre_new_window,
+// as in nse_compare), inside the timed loop. Prices are 5-paise ticks (lob/nse_events.hpp).
+//
 // Every run must give the same trade count and checksum (over maker, taker and quantity of each
 // trade, in order), or the program fails. --fallback adds one untimed pass that reports how many
 // orders came to rest outside their book's price window (OrderBook::out_of_window_orders(), the
@@ -53,6 +56,7 @@ lob::EngineConfig engine_config(std::size_t contracts) {
 
 // Applies one event. Inline here so the timed loop and the untimed fallback pass do the same work.
 inline void apply(lob::MatchingEngine& engine, const Event& e, std::vector<lob::Trade>& out) {
+  lob::replay::centre_new_window(engine, e, lob::OrderBook::kDefaultWindowTicks);  // first limit: centre
   switch (e.kind) {
     case EventKind::Limit:
       engine.submit_limit(e.symbol, e.id, e.side, e.price, e.qty, out);
@@ -212,6 +216,21 @@ int main(int argc, char** argv) {
       const lob::OrderBook* book = engine.book(s);
       std::printf("  %-38s events %6llu  rests %6llu  outside %6zu (%.1f%%)  window [%lld, +%zu)\n",
                   lob::nse::contract_name(contracts.contract(s)).c_str(), static_cast<unsigned long long>(top[i].first),
+                  static_cast<unsigned long long>(rests[s]), book->out_of_window_orders(),
+                  rests[s] ? 100.0 * static_cast<double>(book->out_of_window_orders()) / static_cast<double>(rests[s]) : 0.0,
+                  static_cast<long long>(book->window_base()), book->window_ticks());
+    }
+    std::vector<std::pair<std::size_t, uint32_t>> by_out;
+    for (const uint32_t s : engine.symbols()) by_out.emplace_back(engine.book(s)->out_of_window_orders(), s);
+    std::sort(by_out.begin(), by_out.end(), [](const auto& a, const auto& b) {
+      return a.first != b.first ? a.first > b.first : a.second < b.second;
+    });
+    std::printf("top contracts by orders outside their window (events, rests, outside, window)\n");
+    for (std::size_t i = 0; i < by_out.size() && i < 5; ++i) {
+      const uint32_t s = by_out[i].second;
+      const lob::OrderBook* book = engine.book(s);
+      std::printf("  %-38s events %6llu  rests %6llu  outside %6zu (%.1f%%)  window [%lld, +%zu)\n",
+                  lob::nse::contract_name(contracts.contract(s)).c_str(), static_cast<unsigned long long>(events_per[s]),
                   static_cast<unsigned long long>(rests[s]), book->out_of_window_orders(),
                   rests[s] ? 100.0 * static_cast<double>(book->out_of_window_orders()) / static_cast<double>(rests[s]) : 0.0,
                   static_cast<long long>(book->window_base()), book->window_ticks());

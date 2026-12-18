@@ -33,6 +33,7 @@ foreach(expect
     "modify or cancel of an order with no entry in the file +1\n"
     "entry whose order number another contract already uses +1\n"
     "record after the order's cancel +1\n"
+    "price not a multiple of the 5-paise tick +0\n"
     "contracts +2 seen, 2 with written events"
     "time span \\(IST\\) +2024-04-10 09:15:00.500000 to 2024-04-10 09:15:00.500000")
   if(NOT out MATCHES "${expect}")

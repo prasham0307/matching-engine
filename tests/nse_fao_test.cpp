@@ -1,4 +1,5 @@
 #include "lob/nse_fao.hpp"
+#include "lob/nse_events.hpp"
 
 #include <gtest/gtest.h>
 
@@ -236,6 +237,37 @@ TEST(NseFao, TimeIsJiffiesSince1980InIst) {
   EXPECT_EQ(format_time(65536), "1980-01-01 00:00:01.000000");
   // 16,171 days after 1980-01-01 is 2024-04-10; 09:15:00 plus half a second.
   EXPECT_EQ(format_time(91567403859968ULL), "2024-04-10 09:15:00.500000");
+}
+
+// Events carry 5-paise ticks: 123.40 rupees is tick 2468. A price that is not a multiple of 5 paise
+// (123.43) is skipped and counted.
+TEST(NseEvents, PricesBecomeFivePaiseTicks) {
+  EventConverter converter;
+  const auto entry = converter.convert(order(with(kFutureEntry, 90, "00012340")));
+  ASSERT_EQ(entry.events.size(), 1u);
+  EXPECT_EQ(entry.events[0].kind, lob::replay::EventKind::Limit);
+  EXPECT_EQ(entry.events[0].price, 2468);
+  EXPECT_FALSE(entry.skipped);
+
+  const auto modify = converter.convert(order(with(with(kFutureEntry, 38, "4"), 90, "00012350")));
+  ASSERT_EQ(modify.events.size(), 1u);
+  EXPECT_EQ(modify.events[0].kind, lob::replay::EventKind::Modify);
+  EXPECT_EQ(modify.events[0].price, 2470);
+}
+
+TEST(NseEvents, PriceOffTheFivePaiseTickIsSkipped) {
+  EventConverter converter;
+  const auto entry = converter.convert(order(with(kFutureEntry, 90, "00012343")));
+  EXPECT_TRUE(entry.events.empty());
+  EXPECT_EQ(entry.skipped, SkipReason::OffTick);
+
+  // A resting order modified to an off-tick price is cancelled, so the book keeps no stale order.
+  const std::string other = with(kFutureEntry, 7, "2400000000000099");
+  ASSERT_EQ(converter.convert(order(with(other, 90, "00012340"))).events.size(), 1u);
+  const auto modify = converter.convert(order(with(with(other, 38, "4"), 90, "00012341")));
+  ASSERT_EQ(modify.events.size(), 1u);
+  EXPECT_EQ(modify.events[0].kind, lob::replay::EventKind::Cancel);
+  EXPECT_EQ(modify.skipped, SkipReason::OffTick);
 }
 
 }  // namespace

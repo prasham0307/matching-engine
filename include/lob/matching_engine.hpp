@@ -19,10 +19,16 @@ struct EngineConfig {
   std::size_t expected_resting_orders = 1024;
   // Orders expected to rest at once on one symbol, to size each new book's id index.
   std::size_t expected_resting_per_symbol = 1024;
-  // Price window handed to every new book (see OrderBook).
+  // Price window handed to every new book (see OrderBook), unless add_symbol() names another base.
   int64_t window_base = 0;
   std::size_t window_ticks = OrderBook::kDefaultWindowTicks;
 };
+
+// The window base that puts `price` in the middle of a window of `window_ticks` ticks. For
+// MatchingEngine::add_symbol when a symbol's prices are only known once its first order arrives.
+inline int64_t centred_window_base(int64_t price, std::size_t window_ticks) {
+  return price - static_cast<int64_t>(window_ticks / 2);
+}
 
 // Routes orders to one OrderBook per symbol. Single-threaded and deterministic: the same sequence
 // of calls always gives the same trades, and books are kept in the order their symbols were first
@@ -49,6 +55,12 @@ struct EngineConfig {
 class MatchingEngine {
  public:
   explicit MatchingEngine(const EngineConfig& config = {});
+
+  // Creates `symbol`'s book now, with its price window starting at `window_base` instead of
+  // config.window_base (window_ticks is still config.window_ticks). Returns false, and changes
+  // nothing, if the symbol already has a book. Without this call a book is created on the
+  // symbol's first limit order with the config's base.
+  bool add_symbol(uint32_t symbol, int64_t window_base);
 
   // A limit order for `symbol`. Creates the symbol's book on first sight. Rejected, with no
   // trades and no new book, if qty is 0 or the id is already resting on any symbol.
@@ -96,6 +108,7 @@ class MatchingEngine {
  private:
   OrderBook* find_book(uint32_t symbol);
   OrderBook& book_for(uint32_t symbol);  // creates the book on first sight (allocates)
+  OrderBook& create_book(uint32_t symbol, int64_t window_base);
   // Brings the global id table in line with the result of one call on `symbol`'s book.
   void settle(const OrderBook& book, uint32_t symbol, uint64_t taker_id,
               const std::vector<Trade>& trades);
