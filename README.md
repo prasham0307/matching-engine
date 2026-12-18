@@ -2,6 +2,8 @@
 
 A limit order book matching engine in C++20. It matches limit, market, cancel and modify orders with price-time priority, one order book per symbol, with integer tick prices. Correctness is checked by differential fuzzing against a simple reference matcher, and throughput went from 6.07M to 10.51M orders per second in measured optimization steps.
 
+![lob_demo: help, the example book, a crossing limit order, a cancel, and the book](docs/demo.gif)
+
 ## Features
 
 - Limit, market, cancel and modify (cancel plus resubmit, so it loses queue position), price-time priority
