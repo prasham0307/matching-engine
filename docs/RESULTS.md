@@ -717,7 +717,7 @@ NSE's free sample of its historical F&O order and trade data ("Sample Files for 
 
 ### Method
 
-1. `nse_convert` turns each order record into replay events with `lob/nse_events`: entry to LIMIT (MARKET if the market flag is set), modify to MODIFY, cancel to CANCEL. The event id is the NSE order number and each contract gets its own book. Prices stay in integer paise. Pre-open records, spread and combination orders and stop-loss orders are skipped and counted, along with every later record of a skipped order.
+1. `nse_convert` turns each order record into replay events with `lob/nse_events`: entry to LIMIT (MARKET if the market flag is set), modify to MODIFY, cancel to CANCEL. The event id is the NSE order number and each contract gets its own book. Prices were in integer paise for these results; since fc2251c they are 5-paise ticks (see "NSE replay speed" below), which gives the same match results. Pre-open records, spread and combination orders and stop-loss orders are skipped and counted, along with every later record of a skipped order.
 2. `nse_compare` replays the same events through `MatchingEngine` in process, one book per contract, and matches the engine's trades with NSE's trades in the window by (contract, buy order number, sell order number): exact (same price and quantity), same pair with a different price or quantity, NSE-only, engine-only.
 3. Each unmatched trade gets a likely cause from the record history of its two orders: the first cause in the list that applies, plus a count of every cause that applies.
 
@@ -782,3 +782,41 @@ Not reported. Three sets of three `lob_replay` runs on the converted file (276,4
 - The first 12 seconds of one day, stock F&O only. Index derivatives and the cash market are not covered.
 - Matching by order numbers needs both orders in the order file. All 1,384 trades in the window have both.
 - The causes are labels from the record history, not proofs; one difference early on can leave the engine's book different from NSE's for the rest of the window.
+
+## NSE replay speed
+
+Measured with `nse_replay_bench` (6b36be8), which parses and converts the whole NSE order file into memory first and then times only the `MatchingEngine` calls over its 276,492 events, after one untimed warm-up run. Release, pinned to core 2, WSL2.
+
+The hypothesis was that the engine was slow on this data because its prices miss the price window. They did. In paise every book's window was [0, 4096), so it held only option prices under 40.96 rupees, and 58.6% of the orders that came to rest (131,803 of 224,870) took the `std::map` fallback, 100% on the four busiest futures. Every order and trade price in the sample is a multiple of 5 paise (299,942 non-zero limit prices, 246 trigger prices, 300,000 trade prices, no exception), so the fix (fc2251c) does two things. It replays prices in 5-paise ticks, and it centres each contract's window on that contract's first limit price (`MatchingEngine::add_symbol`, `centre_new_window`). `nse_compare` still gives exactly 1,213 / 8 / 163 / 110 with a byte-identical report. `lob_latency` still prints checksum 002f8ec71a31eeb9 and the synthetic replay still gives hash 0xde0a019985dd119f.
+
+The fallback share fell to 6.2% (13,976 of 224,870), not to near 0. A contract's first limit price is often a far-off order. SHREECEM's 26000 CE call, for one, is centred on Rs 2.50 (tick 50) and 99.9% of its rests miss, and the SIEMENS and HDFCAMC futures miss 79% to 94%.
+
+The fix did not make the replay faster. Interleaved A/B, the commit-A binary against fc2251c, each run one process with 5 timed runs (its median shown), the order alternating:
+
+| Pair | First | Before (6b36be8), events/s | After (fc2251c), events/s | After / before |
+|---|---|---|---|---|
+| 1 | before | 1,044,794 | 574,233 | 0.550 |
+| 2 | after | 689,292 | 817,709 | 1.186 |
+| 3 | before | 711,954 | 848,826 | 1.192 |
+| 4 | after | 1,085,990 | 808,453 | 0.744 |
+| 5 | before | 990,098 | 543,359 | 0.549 |
+| 6 | after | 921,444 | 844,528 | 0.917 |
+| 7 | before | 1,186,352 | 767,626 | 0.647 |
+| 8 | after | 648,726 | 435,622 | 0.672 |
+
+Median before 955,771 events/s, median after 788,040 events/s. The paired ratio runs from 0.549 to 1.192, and the new code won 2 of the 8 pairs. Both are noisy (before ranges from 648,726 to 1,186,352), but most pairs say the fix is slower here.
+
+### Experiment (not committed): window size
+
+Same bench at fc2251c, with the window size set from an environment variable, 3 rounds of each size in turn:
+
+| Window (ticks) | Median of 5 runs, events/s, rounds 1 to 3 | Orders resting outside the window | Peak RSS |
+|---|---|---|---|
+| 4096 | 717,935 / 526,271 / 502,232 | 13,976 (6.2%) | 1.05 GiB |
+| 1024 | 1,456,922 / 1,415,586 / 1,382,621 | 58,320 (25.9%) | 0.74 GiB |
+| 256 | 1,420,321 / 1,416,051 / 1,428,428 | 132,523 (58.9%) | 0.67 GiB |
+| 64 | 1,329,102 / 1,311,721 / 1,031,329 | 184,246 (81.9%) | 0.65 GiB |
+
+A smaller window is about twice as fast even though far more orders fall back. Each book allocates and zeroes 2 x 4,096 levels of 24 bytes (196 KB). With 2,206 books that is about 434 MB per run, and it happens inside the timed loop as each contract first appears. Cachegrind (warm-up plus one run, parsing included) puts `OrderBook::OrderBook` first by last-level cache misses: 18.1M of them at 4,096 ticks and 7.9M at 1,024. The old code paid the same construction cost. Why the centred 4,096 window is slower than the old one with the same allocation is not settled. A likely reason is that the old code never touched those arrays after zeroing them, while now each event reads and writes cold lines scattered over that 434 MB, where a contract's few `std::map` nodes sat close together. Cachegrind models no TLB, so this is not measured. For many small books, the window's size, not just its place, decides the speed.
+
+Caveats: WSL2, one machine, one 12-second sample. Book construction is inside the timed region in both versions, which is fair to the comparison but makes the result depend on how many contracts appear.

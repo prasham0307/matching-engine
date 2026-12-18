@@ -44,7 +44,7 @@ Mean latency, 2026-12-18: 131.0 ns (p50 90 ns in the same run; single run, not i
 `nse_convert` turns NSE F&O order records into replay events and `nse_compare` replays them, one book per contract, and checks every trade against NSE's trade file: on NSE's free sample it reproduces 1,213 of 1,384 NSE trades exactly (87.6%). Get the sample from NSE's EOD and historical data subscription page ("Sample Files for F&O Order & Trade Data") and unzip it outside the repo, here in `../nse-data`:
 
     ./build-release/tools/nse_convert ../nse-data/FAO/FAO_Orders_DDMMYYYY_XX.txt ../nse-data/orders.events
-    ./build-release/tools/lob_replay ../nse-data/orders.events --trades ../nse-data/orders.trades
+    ./build-release/tools/lob_replay ../nse-data/orders.events --centre-windows --trades ../nse-data/orders.trades
     ./build-release/tools/nse_compare ../nse-data/FAO/FAO_Orders_DDMMYYYY_XX.txt ../nse-data/FAO/FAO_Trades_DDMMYYYY_XX.txt ../nse-data/orders.events.contracts
 
 - Only the first 12 seconds of one trading day (what the sample holds)
@@ -54,6 +54,6 @@ Mean latency, 2026-12-18: 131.0 ns (p50 90 ns in the same run; single run, not i
 
 ## Limitations
 
-- A fixed price window (default 4096 ticks); prices outside it use a slower `std::map` path that allocates
+- A fixed-size price window per book (default 4096 ticks), set per contract for NSE replay (centred on its first price); prices more than half a window away use a slower `std::map` path that allocates, and nothing recentres the window
 - Single-threaded matching and no network input
 - A synthetic benchmark workload, with prices drawn from 21 adjacent ticks
