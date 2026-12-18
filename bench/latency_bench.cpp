@@ -4,7 +4,7 @@
 // fresh book and its timings are discarded; each measured operation is then timed on its own
 // with steady_clock into a preallocated vector. One Result (and so one trade buffer) is reused
 // for every operation, so the harness itself never allocates inside the timed loop. Reports
-// percentiles, not averages.
+// percentiles, plus the mean next to p50.
 #include <sched.h>
 
 #include <algorithm>
@@ -273,6 +273,10 @@ int main(int argc, char** argv) {
   const uint64_t p99 = percentile(sorted, 99.0);
   const uint64_t p999 = percentile(sorted, 99.9);
   const uint64_t pmax = sorted.back();
+  // The mean is reported on request, but percentiles describe latency better: the mean hides the tail.
+  uint64_t sum_ns = 0;
+  for (const uint64_t ns : latencies) sum_ns += ns;
+  const double mean = static_cast<double>(sum_ns) / static_cast<double>(latencies.size());
   const double ops_per_sec = static_cast<double>(opt.ops) / wall_s;
 
   std::printf("== lob_latency (OrderBook) ==\n");
@@ -297,7 +301,7 @@ int main(int argc, char** argv) {
               static_cast<unsigned long long>(opt.warmup),
               static_cast<unsigned long long>(opt.ops));
   std::printf("results (ns per op, raw, timer overhead not subtracted):\n");
-  std::printf("  p50    %llu\n", static_cast<unsigned long long>(p50));
+  std::printf("  p50    %llu (mean %.1f)\n", static_cast<unsigned long long>(p50), mean);
   std::printf("  p90    %llu\n", static_cast<unsigned long long>(p90));
   std::printf("  p99    %llu\n", static_cast<unsigned long long>(p99));
   std::printf("  p99.9  %llu\n", static_cast<unsigned long long>(p999));
@@ -315,9 +319,9 @@ int main(int argc, char** argv) {
               book.out_of_window_orders(), out_of_window_measured);
   std::printf("  checksum        %016llx\n", static_cast<unsigned long long>(checksum));
   std::printf(
-      "RESULT p50=%llu p90=%llu p99=%llu p999=%llu max=%llu ops_per_sec=%.0f timer_ns=%.0f "
+      "RESULT p50=%llu mean=%.1f p90=%llu p99=%llu p999=%llu max=%llu ops_per_sec=%.0f timer_ns=%.0f "
       "trades=%llu resting=%llu index_resizes_measured=%zu oow_measured=%zu checksum=%016llx\n",
-      static_cast<unsigned long long>(p50), static_cast<unsigned long long>(p90),
+      static_cast<unsigned long long>(p50), mean, static_cast<unsigned long long>(p90),
       static_cast<unsigned long long>(p99), static_cast<unsigned long long>(p999),
       static_cast<unsigned long long>(pmax), ops_per_sec, timer_overhead_ns,
       static_cast<unsigned long long>(trade_count), static_cast<unsigned long long>(resting),

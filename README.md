@@ -32,6 +32,8 @@ Requires Linux (tested on Ubuntu 24.04 under WSL2), g++ 13 or another C++20 comp
 | Flat id index | 57 ns | 257 ns | 454 ns | 9.71M |
 | Flat price levels | 48 ns | 220 ns | 414 ns | 10.51M |
 
+Mean latency, 2026-12-18: 131.0 ns (p50 90 ns in the same run; single run, not interleaved).
+
 5,000,000 operations, seed 1, one pinned core, four versions measured interleaved (median of 5 rounds) on an Intel Core Ultra 9 185H under WSL2. WSL2 timings are noisy and the machine switches between a slow and a fast state, so treat differences of a few percent as noise. Details: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Limitations
