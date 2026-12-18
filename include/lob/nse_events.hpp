@@ -26,10 +26,9 @@
 // into one the engine cannot represent gives a Cancel event AND a skip reason, so the book never
 // keeps a stale order.
 //
-// Known gap: NSE's modify carries the order's new TOTAL quantity, including what has already
-// traded (see nse_fao.hpp), while a Modify event takes the new remaining quantity. Fills are not
-// known here, so the NSE quantity is passed on as is; nse_compare, which runs the engine, corrects
-// it with the engine's fills.
+// Modify quantities: NSE's modify sets the order's new open (remaining) quantity (inference (b) in
+// nse_fao.hpp, decided by orders ...24812 and ...19185 in NSE's sample), which is what a Modify
+// event takes, so the NSE quantity is passed on as is. No correction for fills is needed.
 
 #include <cstdint>
 #include <map>

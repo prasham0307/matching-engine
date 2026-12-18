@@ -8,7 +8,11 @@
 // (OUTPUT.contracts unless --contracts is given) maps each id to its contract name.
 //
 // Records the engine cannot represent are skipped and counted by reason, never dropped silently.
-// The rules, and the known gap in modify quantities, are in lob/nse_events.hpp.
+// The rules are in lob/nse_events.hpp.
+//
+// MODIFY quantities are written as NSE gives them: an NSE modify sets the order's new open
+// (remaining) quantity, which is what lob_replay's MODIFY takes (inference (b) in nse_fao.hpp,
+// decided by orders ...24812 and ...19185 in NSE's sample).
 //
 // Prices are written in paise, one tick per paisa.
 //

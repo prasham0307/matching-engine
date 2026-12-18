@@ -28,17 +28,24 @@
 //     HDFCBANK 550, KOTAKBANK 400, SHREECEM 25, ONGC 3850, ...). If the fields were in lots, the
 //     greatest common divisor would be 1 for most underlyings.
 //
-// (b) "Volume original" on a modify (and on a cancel) is the order's total quantity, including
-//     what has already been filled. It is neither the remaining quantity nor the change:
+// (b) "Volume original" on a modify sets the order's new OPEN (remaining) quantity. It is not the
+//     change, and it is not the new total including what has already been filled:
 //     - 139,750 of 141,493 modifies change only the price and repeat the previous volume. If the
 //       field were the change, these would carry 0.
-//     - Every one of the 59,510 cancels repeats the previous record's volume exactly.
-//     - The sample's trade file links to 45 order records that come after a partial fill of the
-//       same order: 44 of them repeat the volume from before the fill (35 cancels, 9 modifies),
-//       one carries a different volume. If the field were the remaining quantity, it would have
-//       dropped by the filled amount.
-//     So the new remaining quantity after a modify is (modify volume - quantity already filled),
-//     which a reader of the order file alone cannot know.
+//     - Deciding evidence: only two orders in the sample are modified after a partial fill and
+//       then filled again, and both trade more after the modify than a total would allow.
+//       Order ...24812 was filled 3,000, then modified with volume 7,500, then filled 7,500 more
+//       (10,500 in all, above any volume it ever carried; a total would leave 4,500). Order
+//       ...19185 was filled 1,500, then modified with volume 1,500, then filled 1,500 more (a
+//       total would leave nothing).
+//     - An earlier note here read it as the total, because 44 of the 45 records that follow a
+//       partial fill repeat the volume from before the fill. That evidence cannot tell the two
+//       readings apart: a trader who resends the same size on every modify produces exactly that
+//       under either reading. Replaying modifies as totals in nse_compare also matched NSE's
+//       trades slightly worse (1,209 exact matches instead of 1,213 of 1,384).
+//     Every one of the 59,510 cancels repeats the previous record's volume, so a cancel's volume
+//     carries no information.
+//     So a modify's volume can be passed to MatchingEngine::modify as the new quantity as is.
 //
 // Also seen in the sample, for whoever reads the times: the time field counts 1/65536 s from
 // 1980-01-01 00:00 in Indian Standard Time, not UTC. Read that way, every order on a real
@@ -86,7 +93,7 @@ struct OrderRecord {
   Activity activity = Activity::Entry;
   Contract contract;
   uint32_t volume_disclosed = 0;
-  uint32_t volume_original = 0;  // shares; on a modify, the new total (see (b) above)
+  uint32_t volume_original = 0;  // shares; on a modify, the new open quantity (see (b) above)
   int64_t limit_price = 0;       // paise
   int64_t trigger_price = 0;     // paise
   bool market = false;
