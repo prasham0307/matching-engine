@@ -81,3 +81,8 @@ __pycache__/
 # Design notes and learning log are kept locally, not on GitHub
 docs/DESIGN.md
 docs/LEARNING.md
+
+# NSE market data stays outside the repo and is never committed, nor anything converted from it
+nse-data/
+**/nse-data/**/*.txt
+*.contracts

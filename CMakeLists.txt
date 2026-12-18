@@ -40,7 +40,8 @@ FetchContent_Declare(benchmark
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(googletest benchmark)
 
-add_library(lob STATIC src/naive_matcher.cpp src/order_book.cpp src/matching_engine.cpp src/replay.cpp)
+add_library(lob STATIC src/naive_matcher.cpp src/order_book.cpp src/matching_engine.cpp src/replay.cpp
+  src/nse_fao.cpp)
 target_include_directories(lob PUBLIC include)
 target_link_libraries(lob PUBLIC lob_flags)
 
