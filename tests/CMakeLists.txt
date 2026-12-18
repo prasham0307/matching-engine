@@ -17,3 +17,12 @@ add_test(NAME ReplayCli
     -DDATA_DIR=${CMAKE_SOURCE_DIR}/tests/data
     -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/replay_cli
     -P ${CMAKE_CURRENT_SOURCE_DIR}/replay_cli_test.cmake)
+
+# End-to-end test of nse_convert on a hand-made order file (fake symbol, no NSE data).
+add_test(NAME NseConvertCli
+  COMMAND ${CMAKE_COMMAND}
+    -DCONVERT=$<TARGET_FILE:nse_convert>
+    -DREPLAY=$<TARGET_FILE:lob_replay>
+    -DDATA_DIR=${CMAKE_SOURCE_DIR}/tests/data
+    -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/nse_convert_cli
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/nse_convert_cli_test.cmake)
