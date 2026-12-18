@@ -10,6 +10,7 @@ A limit order book matching engine in C++20. It matches limit, market, cancel an
 - One book per symbol behind a `MatchingEngine` router; order ids are unique across symbols
 - No allocation per operation: order pool, flat id index and flat price-level array
 - Single-producer single-consumer queue, interactive demo, CSV replay tool, latency benchmark and fuzz test
+- Replay of real NSE F&O order data, checked trade by trade against NSE's own trades
 
 ## Build, test and run
 
@@ -38,8 +39,21 @@ Mean latency, 2026-12-18: 131.0 ns (p50 90 ns in the same run; single run, not i
 
 5,000,000 operations, seed 1, one pinned core, four versions measured interleaved (median of 5 rounds) on an Intel Core Ultra 9 185H under WSL2. WSL2 timings are noisy and the machine switches between a slow and a fast state, so treat differences of a few percent as noise. Details: [docs/RESULTS.md](docs/RESULTS.md).
 
+## Replaying real NSE data
+
+`nse_convert` turns NSE F&O order records into replay events and `nse_compare` replays them, one book per contract, and checks every trade against NSE's trade file: on NSE's free sample it reproduces 1,213 of 1,384 NSE trades exactly (87.6%). Get the sample from NSE's EOD and historical data subscription page ("Sample Files for F&O Order & Trade Data") and unzip it outside the repo, here in `../nse-data`:
+
+    ./build-release/tools/nse_convert ../nse-data/FAO/FAO_Orders_DDMMYYYY_XX.txt ../nse-data/orders.events
+    ./build-release/tools/lob_replay ../nse-data/orders.events --trades ../nse-data/orders.trades
+    ./build-release/tools/nse_compare ../nse-data/FAO/FAO_Orders_DDMMYYYY_XX.txt ../nse-data/FAO/FAO_Trades_DDMMYYYY_XX.txt ../nse-data/orders.events.contracts
+
+- Only the first 12 seconds of one trading day (what the sample holds)
+- Stock futures and options only
+- Spread and stop-loss orders are not modelled; spread orders are the main remaining gap and are future work
+- The cash market is not covered
+
 ## Limitations
 
 - A fixed price window (default 4096 ticks); prices outside it use a slower `std::map` path that allocates
-- Single-threaded matching, no network input and no real market data format
+- Single-threaded matching and no network input
 - A synthetic benchmark workload, with prices drawn from 21 adjacent ticks

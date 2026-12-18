@@ -706,3 +706,79 @@ With single-item pops and a producer that waits longer when the queue is full, t
 - Throughput of the matcher thread only. No queue latency, no tail, no end-to-end time per operation.
 - The queue is checked by unit tests, a two-thread stress test (50,000,000 items in a Release build) and ThreadSanitizer (`-DLOB_TSAN=ON`). x86 is strongly ordered, so the stress test passes even with a missing acquire or release; ThreadSanitizer is what checks the memory orderings.
 
+
+## NSE F&O replay
+
+Does the engine, fed real exchange orders, produce the trades the exchange produced? This section answers that for a small real sample. It is a correctness and modelling check, not a speed result.
+
+### Data
+
+NSE's free sample of its historical F&O order and trade data ("Sample Files for F&O Order & Trade Data", FULL format): 300,000 order records and 300,000 trade records from 10 April 2024. The orders on real contracts cover 09:15:00 to 09:15:12 IST, the first 12 seconds of trading; the trade file runs on to 10:31 but only trades inside the order window are compared. Stock futures and stock options only: 28 stocks plus NSE's test symbol 151NSETEST, 2,210 contracts in all (2,209 real ones plus one test contract, which is left out everywhere). The data is NSE's and is not redistributed; it stays outside the repo.
+
+### Method
+
+1. `nse_convert` turns each order record into replay events with `lob/nse_events`: entry to LIMIT (MARKET if the market flag is set), modify to MODIFY, cancel to CANCEL. The event id is the NSE order number and each contract gets its own book. Prices stay in integer paise. Pre-open records, spread and combination orders and stop-loss orders are skipped and counted, along with every later record of a skipped order.
+2. `nse_compare` replays the same events through `MatchingEngine` in process, one book per contract, and matches the engine's trades with NSE's trades in the window by (contract, buy order number, sell order number): exact (same price and quantity), same pair with a different price or quantity, NSE-only, engine-only.
+3. Each unmatched trade gets a likely cause from the record history of its two orders: the first cause in the list that applies, plus a count of every cause that applies.
+
+### Match, before and after the IOC fix
+
+NSE made 1,384 trades in the window. Percentages are of those 1,384.
+
+| | Before (466c193) | After (d21aee0) |
+|---|---|---|
+| Exact: same pair, price and quantity | 242 (17.5%) | 1,213 (87.6%) |
+| Same pair, different quantity (price never differs) | 3 (0.2%) | 8 (0.6%) |
+| NSE trades the engine never produced | 1,139 (82.3%) | 163 (11.8%) |
+| Engine trades NSE never produced | 667 (48.2%) | 110 (7.9%) |
+| Engine trades in the window | 912 | 1,331 |
+
+The fix: an IOC order is replayed as a LIMIT at its price followed at once by a CANCEL of the same id. Matching is single-threaded and deterministic, so nothing can arrive between the two events and the pair behaves exactly like IOC. Before it, IOC orders were skipped: their trades were missed, and the liquidity they took in NSE stayed in the engine's book, where later orders traded against it. NSE writes its own cancel of an IOC's unfilled rest into the order file (5,873 such records, all at the IOC's own time or within 1 ms); these are skipped and counted, since the replay has already removed the order.
+
+### Causes of what is left (after the IOC fix)
+
+NSE trades the engine missed:
+
+| Cause | First that applies | Any that applies |
+|---|---|---|
+| One side is a spread or combination leg (skipped) | 99 | 99 |
+| One side is a stop-loss order (skipped) | 6 | 7 |
+| One side was partly filled in NSE before | 9 | 18 |
+| One side was modified before the trade | 21 | 74 |
+| One side traded with another order in the engine | 28 | 133 |
+| Unexplained | 0 | 0 |
+
+Engine trades NSE never produced:
+
+| Cause | First that applies | Any that applies |
+|---|---|---|
+| In NSE the resting side was hit first by a skipped order (all 73 by a spread or combination order) | 73 | 73 |
+| One side was already used up by other NSE trades | 37 | 110 |
+| In NSE the incoming side traded with other orders | 0 | 65 |
+| One side was modified or cancelled in NSE later, untraded | 0 | 36 |
+| Unexplained | 0 | 0 |
+
+Before the fix, 875 missed trades had an IOC order on one side, and 511 of the 574 engine-only trades whose resting side NSE had already filled were explained by an IOC order. Spread and combination orders are now the main gap, both directly (99 missed, 73 engine-only) and through the stale liquidity they leave in the engine's book.
+
+### Finding: a modify sets the new open quantity
+
+The spec does not say whether a modify's volume is the new total (filled part included), the new open quantity, or the change. Only two orders in the sample decide it, being modified after a partial fill and then filled again, and both trade more after the modify than a total would allow:
+
+- Order ...24812 was filled 3,000, then modified with volume 7,500, then filled 7,500 more: 10,500 in all, above any volume it ever carried. A total would have left 4,500.
+- Order ...19185 was filled 1,500, then modified with volume 1,500, then filled 1,500 more. A total would have left nothing.
+
+So a modify sets the new open quantity, which is what `MatchingEngine::modify` takes, and the volume is passed through as is. An earlier reading took it as the total, from 44 of 45 records after a partial fill repeating the volume from before the fill, but a trader who resends the same size on every modify produces that pattern under either reading. Replaying modifies as totals (the order's engine fills subtracted) matched slightly worse: 1,209 exact, 8 different, 167 NSE-only, 113 engine-only. It was not committed.
+
+### Rejected experiment: spread legs as IOC orders
+
+Replaying each spread or combination leg as an IOC-style order at its own leg price, instead of skipping it, made things much worse: 1,019 exact (73.6%), 9 different, 356 NSE-only and 3,029 engine-only, with 4,057 engine trades against 1,213 exact before. It was an approximation in any case: NSE executes the legs of such an order together or not at all, while here each leg trades on its own. The thousands of extra trades fit that: legs trading alone where NSE, needing every leg to fill, traded none. Not committed. Modelling all-or-none legs is the next thing to test.
+
+### Throughput
+
+Not reported. Three sets of three `lob_replay` runs on the converted file (276,492 events, Release, pinned to core 2) did not agree with each other on WSL2, so no figure is given. Such a figure would include parsing and trade log output and would not be comparable to `lob_latency` in any case.
+
+### Caveats
+
+- The first 12 seconds of one day, stock F&O only. Index derivatives and the cash market are not covered.
+- Matching by order numbers needs both orders in the order file. All 1,384 trades in the window have both.
+- The causes are labels from the record history, not proofs; one difference early on can leave the engine's book different from NSE's for the rest of the window.
