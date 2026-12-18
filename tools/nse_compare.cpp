@@ -432,16 +432,40 @@ int main(int argc, char** argv) {
       return rec.activity == Activity::Modify && rec.time <= time;
     });
   };
-  // Total quantity NSE gave the order in its last record at or before `time`.
-  const auto nse_total = [&](uint64_t order, uint32_t symbol, uint64_t time) -> uint64_t {
+  // Whether the order had nothing left open in NSE at `time`: walk its records and its NSE fills up
+  // to `time` in time order (a fill at the same time as a record counts after it). An entry or a
+  // modify sets the open quantity (a modify sets the new open quantity, see nse_fao.hpp (b)), a
+  // cancel clears it, and each fill takes its quantity off.
+  const auto nse_used_up = [&](uint64_t order, uint32_t symbol, uint64_t time) {
     const auto* h = hist(order, symbol);
-    uint64_t v = 0;
-    if (h != nullptr) {
-      for (const Rec& rec : *h) {
-        if (rec.time <= time) v = rec.volume;
+    if (h == nullptr || h->empty() || h->front().time > time) return false;
+    std::vector<std::pair<uint64_t, int64_t>> steps;  // (time, kind): kind < 0 is record -kind-1, else fill
+    for (std::size_t k = 0; k < h->size(); ++k) {
+      if ((*h)[k].time <= time) steps.emplace_back((*h)[k].time, -static_cast<int64_t>(k) - 1);
+    }
+    if (const auto it = nse_fills.find({order, symbol}); it != nse_fills.end()) {
+      for (const std::size_t i : it->second) {
+        if (all_nse[i].time <= time) steps.emplace_back(all_nse[i].time, static_cast<int64_t>(i));
       }
     }
-    return v;
+    // Records sort before fills at the same time (negative kinds first); records keep file order.
+    std::stable_sort(steps.begin(), steps.end(), [](const auto& a, const auto& b) {
+      if (a.first != b.first) return a.first < b.first;
+      return (a.second < 0) && (b.second >= 0);
+    });
+    int64_t open = 0;
+    bool filled_since_record = false;  // used up by fills, not by its own cancel
+    for (const auto& [t, kind] : steps) {
+      if (kind < 0) {
+        const Rec& rec = (*h)[static_cast<std::size_t>(-kind - 1)];
+        open = rec.activity == Activity::Cancel ? 0 : static_cast<int64_t>(rec.volume);
+        filled_since_record = false;
+      } else {
+        open -= all_nse[static_cast<std::size_t>(kind)].qty;
+        filled_since_record = true;
+      }
+    }
+    return open <= 0 && filled_since_record;
   };
   std::unordered_map<uint64_t, std::vector<std::size_t>> engine_of;  // order -> engine trades
   for (std::size_t i = 0; i < engine_trades.size(); ++i) {
@@ -505,8 +529,7 @@ int main(int argc, char** argv) {
       }
     }
     for (const uint64_t o : {e.buy, e.sell}) {
-      const uint64_t total = nse_total(o, e.symbol, e.time);
-      if (total > 0 && nse_filled(o, e.symbol, e.time, std::nullopt) >= total) has[kOnlyUsedUp] = true;
+      if (nse_used_up(o, e.symbol, e.time)) has[kOnlyUsedUp] = true;
       const auto* h = hist(o, e.symbol);
       if (h != nullptr) {
         for (const Rec& rec : *h) {
