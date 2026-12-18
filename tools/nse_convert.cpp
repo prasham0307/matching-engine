@@ -93,8 +93,7 @@ int main(int argc, char** argv) {
 
     const lob::nse::EventConverter::Result result = converter.convert(r);
     if (result.skipped) ++skipped[static_cast<int>(*result.skipped)];
-    if (!result.event) continue;
-    const lob::replay::Event& e = *result.event;
+    for (const lob::replay::Event& e : result.events) {
     const auto id = static_cast<unsigned long long>(e.id);
     int len = 0;
     switch (e.kind) {
@@ -118,6 +117,7 @@ int main(int argc, char** argv) {
     }
     out.write(buf, len);
     ++events_per_contract[result.symbol];
+    }
   }
   if (in.bad()) {
     std::fprintf(stderr, "error: reading %s failed\n", input.c_str());

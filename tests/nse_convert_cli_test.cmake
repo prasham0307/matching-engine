@@ -23,13 +23,13 @@ endif()
 
 foreach(expect
     "records read +16\n"
-    "events written +7 \\(LIMIT 3, MARKET 1, MODIFY 1, CANCEL 2\\)"
-    "records skipped +10\n"
+    "events written +10 \\(LIMIT 4, MARKET 1, MODIFY 2, CANCEL 3\\)"
+    "records skipped +8\n"
     "pre-open record +1\n"
     "spread or combination order +2\n"
     "stop-loss order +1\n"
-    "IOC order +2\n"
-    "modify or cancel of a skipped order +1\n"
+    "modify or cancel of an IOC order +1\n"
+    "modify or cancel of a skipped order +0\n"
     "modify or cancel of an order with no entry in the file +1\n"
     "entry whose order number another contract already uses +1\n"
     "record after the order's cancel +1\n"

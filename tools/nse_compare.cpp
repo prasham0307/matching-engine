@@ -57,7 +57,7 @@ struct Rec {
   uint32_t volume = 0;
   bool market = false, stop_loss = false, ioc = false, pre_open = false;
   char spread = '*';
-  std::optional<EventKind> event;
+  std::vector<EventKind> events;
   std::optional<SkipReason> skipped;
   bool applied = false;  // its event went to the engine (inside the window)
 };
@@ -117,7 +117,6 @@ std::string rupees(int64_t paise) {
 
 // Causes, in the order they are tried. Missed = NSE trade the engine never produced.
 enum MissedCause : int {
-  kMissIoc,
   kMissSpread,
   kMissStopLoss,
   kMissOtherSkip,
@@ -129,7 +128,6 @@ enum MissedCause : int {
 };
 const char* missed_text(int c) {
   switch (c) {
-    case kMissIoc: return "one side is an IOC order (skipped)";
     case kMissSpread: return "one side is a spread or combination leg (skipped)";
     case kMissStopLoss: return "one side is a stop-loss order (skipped)";
     case kMissOtherSkip: return "one side was skipped for another reason";
@@ -231,14 +229,14 @@ int main(int argc, char** argv) {
     rec.pre_open = r.record_indicator == "PO";
     rec.spread = r.spread_type;
     rec.skipped = result.skipped;
-    if (result.event) rec.event = result.event->kind;
+    for (const auto& e : result.events) rec.events.push_back(e.kind);
     const OrderKey key{r.order_number, result.symbol};
     auto& h = history[key];
     h.push_back(rec);
     if (is_test(r.contract)) continue;
     window_lo = window_lo ? std::min(*window_lo, r.time) : r.time;
     window_hi = window_hi ? std::max(*window_hi, r.time) : r.time;
-    if (result.event) pending.push_back({*result.event, key, h.size() - 1});
+    for (const auto& e : result.events) pending.push_back({e, key, h.size() - 1});
   }
   if (!window_lo) {
     std::fprintf(stderr, "error: no order records on a real contract\n");
@@ -407,7 +405,10 @@ int main(int argc, char** argv) {
     const auto* h = hist(order, symbol);
     if (h == nullptr || h->empty()) return SkipReason::UnknownOrder;
     for (const Rec& rec : *h) {
-      if (rec.skipped && rec.skipped != SkipReason::OfSkippedOrder) return rec.skipped;
+      // Follow-up records of a skipped or IOC order are not a reason of their own.
+      if (rec.skipped && rec.skipped != SkipReason::OfSkippedOrder && rec.skipped != SkipReason::OfIocOrder) {
+        return rec.skipped;
+      }
     }
     return std::nullopt;
   };
@@ -456,8 +457,7 @@ int main(int argc, char** argv) {
     std::array<bool, kMissCount> has{};
     for (const uint64_t o : {t.buy, t.sell}) {
       if (const auto s = entry_skip(o, t.symbol)) {
-        if (*s == SkipReason::Ioc) has[kMissIoc] = true;
-        else if (*s == SkipReason::Spread) has[kMissSpread] = true;
+        if (*s == SkipReason::Spread) has[kMissSpread] = true;
         else if (*s == SkipReason::StopLoss) has[kMissStopLoss] = true;
         else has[kMissOtherSkip] = true;
       }
@@ -598,7 +598,8 @@ int main(int argc, char** argv) {
         if (rec.pre_open) flags += " pre-open";
         if (rec.spread != '*') flags += std::string(" spread=") + rec.spread;
         std::string outcome;
-        if (rec.event) outcome = std::string("-> ") + event_text(*rec.event) + (rec.applied ? "" : " (outside window)");
+        for (std::size_t k = 0; k < rec.events.size(); ++k) outcome += (k == 0 ? "-> " : "+") + std::string(event_text(rec.events[k]));
+        if (!rec.events.empty() && !rec.applied) outcome += " (outside window)";
         if (rec.skipped) outcome += std::string(outcome.empty() ? "" : ", ") + "skipped: " + lob::nse::skip_reason_text(*rec.skipped);
         std::printf("      line %-7llu %s %s %s %9s x %-7u%s  %s\n", static_cast<unsigned long long>(rec.line),
                     clock(rec.time).c_str(), activity_text(rec.activity), side_text(rec.side), rupees(rec.price).c_str(),

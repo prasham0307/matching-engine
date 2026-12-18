@@ -7,8 +7,8 @@ const char* skip_reason_text(SkipReason reason) {
     case SkipReason::PreOpen: return "pre-open record";
     case SkipReason::Spread: return "spread or combination order";
     case SkipReason::StopLoss: return "stop-loss order";
-    case SkipReason::Ioc: return "IOC order";
     case SkipReason::OfSkippedOrder: return "modify or cancel of a skipped order";
+    case SkipReason::OfIocOrder: return "modify or cancel of an IOC order";
     case SkipReason::UnknownOrder: return "modify or cancel of an order with no entry in the file";
     case SkipReason::OrderNumberInUse: return "entry whose order number another contract already uses";
     case SkipReason::AfterCancel: return "record after the order's cancel";
@@ -20,7 +20,6 @@ std::optional<SkipReason> unsupported(const OrderRecord& r) {
   if (r.record_indicator == "PO") return SkipReason::PreOpen;
   if (r.spread_type != '*') return SkipReason::Spread;
   if (r.stop_loss) return SkipReason::StopLoss;
-  if (r.ioc) return SkipReason::Ioc;
   return std::nullopt;
 }
 
@@ -35,6 +34,8 @@ EventConverter::Result EventConverter::convert(const OrderRecord& r) {
   e.id = r.order_number;
   e.symbol = result.symbol;
   e.side = r.side;
+  replay::Event cancel = e;
+  cancel.kind = replay::EventKind::Cancel;
 
   if (r.activity == Activity::Entry) {
     if (it != orders_.end()) {
@@ -57,7 +58,11 @@ EventConverter::Result EventConverter::convert(const OrderRecord& r) {
     e.kind = r.market ? replay::EventKind::Market : replay::EventKind::Limit;
     e.price = r.market ? 0 : r.limit_price;
     e.qty = r.volume_original;
-    result.event = e;
+    result.events.push_back(e);
+    if (r.ioc) {
+      state.ioc = true;
+      if (!r.market) result.events.push_back(cancel);  // see the note on IOC in the header
+    }
     return result;
   }
 
@@ -70,23 +75,31 @@ EventConverter::Result EventConverter::convert(const OrderRecord& r) {
     result.skipped = SkipReason::OfSkippedOrder;
     return result;
   }
+  if (state.ioc) {
+    result.skipped = SkipReason::OfIocOrder;
+    return result;
+  }
   if (state.cancelled) {
     result.skipped = SkipReason::AfterCancel;
     return result;
   }
   if (r.activity == Activity::Cancel) {
     state.cancelled = true;
-    e.kind = replay::EventKind::Cancel;
+    result.events.push_back(cancel);
   } else if (why) {
     state.skipped = true;
     result.skipped = why;
-    e.kind = replay::EventKind::Cancel;
+    result.events.push_back(cancel);
   } else {
     e.kind = replay::EventKind::Modify;
     e.price = r.limit_price;
     e.qty = r.volume_original;
+    result.events.push_back(e);
+    if (r.ioc) {
+      state.ioc = true;
+      result.events.push_back(cancel);
+    }
   }
-  result.event = e;
   return result;
 }
 
