@@ -819,4 +819,41 @@ Same bench at fc2251c, with the window size set from an environment variable, 3 
 
 A smaller window is about twice as fast even though far more orders fall back. Each book allocates and zeroes 2 x 4,096 levels of 24 bytes (196 KB). With 2,206 books that is about 434 MB per run, and it happens inside the timed loop as each contract first appears. Cachegrind (warm-up plus one run, parsing included) puts `OrderBook::OrderBook` first by last-level cache misses: 18.1M of them at 4,096 ticks and 7.9M at 1,024. The old code paid the same construction cost. Why the centred 4,096 window is slower than the old one with the same allocation is not settled. A likely reason is that the old code never touched those arrays after zeroing them, while now each event reads and writes cold lines scattered over that 434 MB, where a contract's few `std::map` nodes sat close together. Cachegrind models no TLB, so this is not measured. For many small books, the window's size, not just its place, decides the speed.
 
-Caveats: WSL2, one machine, one 12-second sample. Book construction is inside the timed region in both versions, which is fair to the comparison but makes the result depend on how many contracts appear.
+Caveats: WSL2, one machine, one 12-second sample. In the runs above book construction is inside the timed region in both versions; the next part times it apart.
+
+### Creation and matching timed apart
+
+`nse_replay_bench` now creates every contract's book before the matching loop, with `add_symbol` (2,206 books, each centred on its contract's first limit price with quantity above 0), and times creation and matching separately. 6b36be8's own binary cannot report matching alone, because it creates each book inside the loop. So `--old-layout` replays the way 6b36be8 did, with prices in paise and every window at [0, 4096), and the books are created first in the same way. It reproduces 6b36be8 exactly: the same 131,803 out-of-window rests and the same trades and checksum (cfa8de4dfe7a3483). Interleaved, 8 pairs, the order alternating, each run one process with 5 timed runs (medians shown):
+
+| Pair | First | Old layout, matching events/s | Centred, matching events/s | Centred / old | Creation ms, old / centred |
+|---|---|---|---|---|---|
+| 1 | old | 1,726,447 | 1,070,511 | 0.620 | 67.57 / 73.49 |
+| 2 | centred | 1,686,248 | 1,223,637 | 0.726 | 64.66 / 77.42 |
+| 3 | old | 1,613,907 | 757,839 | 0.470 | 69.23 / 139.64 |
+| 4 | centred | 1,552,351 | 1,223,832 | 0.788 | 72.44 / 75.69 |
+| 5 | old | 1,516,828 | 1,047,669 | 0.691 | 69.31 / 83.38 |
+| 6 | centred | 1,364,673 | 1,213,847 | 0.889 | 70.35 / 68.40 |
+| 7 | old | 1,529,138 | 1,166,788 | 0.763 | 68.03 / 72.71 |
+| 8 | centred | 1,170,456 | 1,081,845 | 0.924 | 72.20 / 66.66 |
+
+Matching median: old layout 1,540,745 events/s, centred 1,124,317 events/s. The paired ratio runs from 0.470 to 0.924, and the centred window won none of the 8 pairs. Creation takes about the same time in both (median 69.27 ms old, 74.59 ms centred), since both allocate and zero the same arrays. So excluding creation does not rescue the centred window: on this data, matching itself is slower with most orders in the window than with most of them in `std::map`.
+
+Cachegrind does not see it. Over one warm-up and one run of each layout (parsing and creation identical), the centred layout executes 97,478,664 fewer instructions (about 350 per event, mostly `std::map` insert, erase and rebalancing that no longer happen) and has slightly fewer simulated D1 misses (55.4M against 56.3M) and last-level misses (36.7M against 37.0M). Whatever makes it slower is outside what Cachegrind models. It models no TLB, no page walks and no prefetching. The level arrays put each contract's levels in its own 196 KB block, so the events of 2,206 books are spread over about 434 MB, while a book's few `std::map` nodes are small and sit close together. TLB misses are the leading suspect, but they are not measured: `perf` is not available under this WSL2, and transparent huge pages are already set to `always` (running with `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` gave 1,144,148 events/s against 1,244,549 without it, one run each, no clear change). The cause is open.
+
+### Experiment (not committed): level arrays that cost nothing until touched
+
+The idea was that a window's level array is mostly never used, so its memory should not be paid for. That is safe because an all-zero `PriceLevel` is exactly an empty level (head and tail nullptr, which is all-zero bits on x86-64 and AArch64 Linux, totalQty 0), and `PriceLevel` is a trivially destructible aggregate, so it is an implicit-lifetime type and zeroed storage holds valid levels without a constructor call. Default-init instead of value-init does not help: `PriceLevel`'s default member initializers zero it either way.
+
+- `calloc`: no change (peak RSS 1,096,568 KiB, as before). Each side's array is 98 KB, below glibc's mmap threshold, so it comes from the heap and `calloc` zeroes it with a memset like the vector did.
+- Anonymous `mmap` per array: the kernel zero-fills a page on first touch, so untouched pages are never mapped. Peak RSS fell from 1,096,568 KiB to 707,916 KiB.
+
+Interleaved against the committed `std::vector` arrays, 8 pairs in each layout, the order alternating:
+
+| Layout | Creation ms, median (vector / mmap) | Matching events/s, median (vector / mmap) | Matching ratio mmap / vector | Pairs mmap won on matching |
+|---|---|---|---|---|
+| Centred | 68.87 / 20.94 | 1,194,085 / 1,012,848 | 0.784 to 0.911 | 0 of 8 |
+| Old (paise, windows at 0) | 66.81 / 20.36 | 1,615,770 / 1,290,333 | 0.698 to 0.858 | 0 of 8 |
+
+`mmap` cut creation by about 48 ms, but matching got slower in all 16 pairs. The page faults that `mmap` avoids at creation happen instead on the first touch of each page during matching, and each fault costs more than zeroing the page did. Per centred run the total is about 300 ms either way (68.87 ms plus 276,492 events at 1,194,085 per second, against 20.94 ms plus 276,492 at 1,012,848), a difference of about 2%, inside the noise. It moves the cost rather than removing it, so it was not committed, and `PriceLevels` is unchanged.
+
+Result so far: centring each contract's window keeps the trades identical and cuts the out-of-window share from 58.6% to 6.2%, but on this sample of 2,206 small books it makes matching slower, not faster, with the cause not yet measured.
