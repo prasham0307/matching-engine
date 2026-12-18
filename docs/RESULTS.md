@@ -704,5 +704,5 @@ With single-item pops and a producer that waits longer when the queue is full, t
 - One machine under WSL2, which has a slow state and a fast state (see Optimization 2 and 3). The single-thread number moved between 6.80M and 7.58M across the three sets. The sets are independent, and the paired view is what removes the drift common to one round.
 - One queue capacity (1024), one workload, one pair of cores.
 - Throughput of the matcher thread only. No queue latency, no tail, no end-to-end time per operation.
-- The unit and stress tests for the queue, the ThreadSanitizer runs, and what they do and do not prove about memory ordering are in DESIGN.md, entry 15.
+- The queue is checked by unit tests, a two-thread stress test (50,000,000 items in a Release build) and ThreadSanitizer (`-DLOB_TSAN=ON`). x86 is strongly ordered, so the stress test passes even with a missing acquire or release; ThreadSanitizer is what checks the memory orderings.
 

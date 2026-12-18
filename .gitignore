@@ -77,3 +77,7 @@ __pycache__/
 # Generated replay data (see README, Replay). Hand-written test data uses .csv and is tracked.
 *.events
 *.trades
+
+# Design notes and learning log are kept locally, not on GitHub
+docs/DESIGN.md
+docs/LEARNING.md
