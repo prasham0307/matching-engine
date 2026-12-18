@@ -47,6 +47,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -131,6 +132,11 @@ std::string format_time(uint64_t jiffies);
 class ContractTable {
  public:
   uint32_t id_of(const Contract& contract);
+  // The id of a contract already in the table, without adding it.
+  std::optional<uint32_t> find(const Contract& contract) const {
+    const auto it = ids_.find(contract);
+    return it == ids_.end() ? std::nullopt : std::optional<uint32_t>(it->second);
+  }
   const Contract& contract(uint32_t id) const { return contracts_.at(id - 1); }
   std::size_t size() const { return contracts_.size(); }
 

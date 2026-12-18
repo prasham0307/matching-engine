@@ -7,16 +7,8 @@
 // id is the NSE order number and the symbol is the contract's id from ContractTable. A side file
 // (OUTPUT.contracts unless --contracts is given) maps each id to its contract name.
 //
-// Records the engine cannot represent are skipped and counted by reason, never dropped silently:
-// pre-open records, spread and combination orders, stop-loss orders, IOC orders, and every later
-// record of an order that was skipped. A record that is not an entry for an order the file has
-// not entered yet, an entry whose order number is already used by another contract, and a record
-// after the order's cancel are also skipped and counted.
-//
-// Known gap: NSE's modify carries the order's new TOTAL quantity, including what has already
-// traded (see the note in nse_fao.hpp), while lob_replay's MODIFY takes the new remaining
-// quantity. The converter does not run the matching, so it cannot subtract fills; it writes the
-// NSE quantity as is, which overstates the remaining quantity of a partly filled order.
+// Records the engine cannot represent are skipped and counted by reason, never dropped silently.
+// The rules, and the known gap in modify quantities, are in lob/nse_events.hpp.
 //
 // Prices are written in paise, one tick per paisa.
 //
@@ -26,61 +18,18 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
-#include <map>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include "lob/nse_events.hpp"
 #include "lob/nse_fao.hpp"
 
 namespace {
 
-using lob::nse::Activity;
-using lob::nse::OrderRecord;
-
-// Why a record was skipped. The order of this list is the order of the summary.
-enum Reason : int {
-  kPreOpen,
-  kSpread,
-  kStopLoss,
-  kIoc,
-  kOfSkippedOrder,
-  kUnknownOrder,
-  kOrderNumberInUse,
-  kAfterCancel,
-  kReasonCount
-};
-
-const char* reason_text(int reason) {
-  switch (reason) {
-    case kPreOpen: return "pre-open record";
-    case kSpread: return "spread or combination order";
-    case kStopLoss: return "stop-loss order";
-    case kIoc: return "IOC order";
-    case kOfSkippedOrder: return "modify or cancel of a skipped order";
-    case kUnknownOrder: return "modify or cancel of an order with no entry in the file";
-    case kOrderNumberInUse: return "entry whose order number another contract already uses";
-    case kAfterCancel: return "record after the order's cancel";
-  }
-  return "?";
-}
-
-// The first reason the engine cannot represent this record, or kReasonCount if it can.
-int unsupported(const OrderRecord& r) {
-  if (r.record_indicator == "PO") return kPreOpen;
-  if (r.spread_type != '*') return kSpread;
-  if (r.stop_loss) return kStopLoss;
-  if (r.ioc) return kIoc;
-  return kReasonCount;
-}
-
-struct OrderState {
-  bool skipped = false;
-  bool cancelled = false;
-};
+using lob::replay::EventKind;
 
 const char* side_text(lob::Side s) { return s == lob::Side::Buy ? "BUY" : "SELL"; }
 
@@ -123,17 +72,14 @@ int main(int argc, char** argv) {
   out << "# converted by nse_convert from an NSE F&O order file; prices in paise, symbols in "
       << contracts_path << "\n";
 
-  lob::nse::ContractTable contracts;
-  // State per (order number, contract): combination orders reuse one order number across legs.
-  std::map<std::pair<uint64_t, uint32_t>, OrderState> orders;
-  std::unordered_map<uint64_t, uint32_t> number_owner;  // order number -> contract of its written entry
+  lob::nse::EventConverter converter;
   std::unordered_map<uint32_t, uint64_t> events_per_contract;
-  uint64_t skipped[kReasonCount] = {};
+  uint64_t skipped[lob::nse::kSkipReasonCount] = {};
   uint64_t records = 0, limits = 0, markets = 0, modifies = 0, cancels = 0;
   uint64_t first_time = 0, last_time = 0;
 
   std::string line, error;
-  OrderRecord r;
+  lob::nse::OrderRecord r;
   char buf[160];
   while (std::getline(in, line)) {
     ++records;
@@ -145,80 +91,40 @@ int main(int argc, char** argv) {
     first_time = std::min(first_time, r.time);
     last_time = std::max(last_time, r.time);
 
-    const uint32_t symbol = contracts.id_of(r.contract);
-    const auto key = std::make_pair(r.order_number, symbol);
-    const auto it = orders.find(key);
-    const int why = unsupported(r);
+    const lob::nse::EventConverter::Result result = converter.convert(r);
+    if (result.skipped) ++skipped[static_cast<int>(*result.skipped)];
+    if (!result.event) continue;
+    const lob::replay::Event& e = *result.event;
+    const auto id = static_cast<unsigned long long>(e.id);
     int len = 0;
-
-    if (r.activity == Activity::Entry) {
-      if (it != orders.end()) {
-        // A second entry for the same order: count it with the order's state.
-        ++skipped[it->second.skipped ? kOfSkippedOrder : kOrderNumberInUse];
-        continue;
-      }
-      OrderState& state = orders[key];
-      if (why != kReasonCount) {
-        state.skipped = true;
-        ++skipped[why];
-        continue;
-      }
-      const auto [owner, fresh] = number_owner.try_emplace(r.order_number, symbol);
-      if (!fresh && owner->second != symbol) {
-        state.skipped = true;
-        ++skipped[kOrderNumberInUse];
-        continue;
-      }
-      if (r.market) {
-        len = std::snprintf(buf, sizeof buf, "MARKET,%llu,%u,%s,%u\n",
-                            static_cast<unsigned long long>(r.order_number), symbol, side_text(r.side),
-                            r.volume_original);
-        ++markets;
-      } else {
-        len = std::snprintf(buf, sizeof buf, "LIMIT,%llu,%u,%s,%lld,%u\n",
-                            static_cast<unsigned long long>(r.order_number), symbol, side_text(r.side),
-                            static_cast<long long>(r.limit_price), r.volume_original);
+    switch (e.kind) {
+      case EventKind::Limit:
+        len = std::snprintf(buf, sizeof buf, "LIMIT,%llu,%u,%s,%lld,%u\n", id, e.symbol, side_text(e.side),
+                            static_cast<long long>(e.price), e.qty);
         ++limits;
-      }
-    } else {
-      if (it == orders.end()) {
-        ++skipped[kUnknownOrder];
-        continue;
-      }
-      OrderState& state = it->second;
-      if (state.skipped) {
-        ++skipped[kOfSkippedOrder];
-        continue;
-      }
-      if (state.cancelled) {
-        ++skipped[kAfterCancel];
-        continue;
-      }
-      if (r.activity == Activity::Cancel) {
-        state.cancelled = true;
-        len = std::snprintf(buf, sizeof buf, "CANCEL,%llu\n", static_cast<unsigned long long>(r.order_number));
-        ++cancels;
-      } else if (why != kReasonCount) {
-        // A modify that turns a plain order into one the engine cannot represent: take the order
-        // out of the book and skip the rest of it, so the book never holds a stale order.
-        state.skipped = true;
-        ++skipped[why];
-        len = std::snprintf(buf, sizeof buf, "CANCEL,%llu\n", static_cast<unsigned long long>(r.order_number));
-        ++cancels;
-      } else {
-        len = std::snprintf(buf, sizeof buf, "MODIFY,%llu,%lld,%u\n", static_cast<unsigned long long>(r.order_number),
-                            static_cast<long long>(r.limit_price), r.volume_original);
+        break;
+      case EventKind::Market:
+        len = std::snprintf(buf, sizeof buf, "MARKET,%llu,%u,%s,%u\n", id, e.symbol, side_text(e.side), e.qty);
+        ++markets;
+        break;
+      case EventKind::Modify:
+        len = std::snprintf(buf, sizeof buf, "MODIFY,%llu,%lld,%u\n", id, static_cast<long long>(e.price), e.qty);
         ++modifies;
-      }
+        break;
+      case EventKind::Cancel:
+        len = std::snprintf(buf, sizeof buf, "CANCEL,%llu\n", id);
+        ++cancels;
+        break;
     }
     out.write(buf, len);
-    ++events_per_contract[symbol];
+    ++events_per_contract[result.symbol];
   }
   if (in.bad()) {
     std::fprintf(stderr, "error: reading %s failed\n", input.c_str());
     return 3;
   }
 
+  const lob::nse::ContractTable& contracts = converter.contracts();
   std::ofstream side(contracts_path, std::ios::binary);
   side << "# symbol id,contract\n";
   for (uint32_t id = 1; id <= contracts.size(); ++id) {
@@ -240,8 +146,9 @@ int main(int argc, char** argv) {
               static_cast<unsigned long long>(markets), static_cast<unsigned long long>(modifies),
               static_cast<unsigned long long>(cancels));
   std::printf("records skipped   %llu\n", static_cast<unsigned long long>(skipped_total));
-  for (int i = 0; i < kReasonCount; ++i) {
-    std::printf("  %-56s %llu\n", reason_text(i), static_cast<unsigned long long>(skipped[i]));
+  for (int i = 0; i < lob::nse::kSkipReasonCount; ++i) {
+    std::printf("  %-56s %llu\n", lob::nse::skip_reason_text(static_cast<lob::nse::SkipReason>(i)),
+                static_cast<unsigned long long>(skipped[i]));
   }
   std::printf("contracts         %zu seen, %zu with written events\n", contracts.size(), events_per_contract.size());
   if (records > 0) {

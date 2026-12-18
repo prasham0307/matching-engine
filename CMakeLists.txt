@@ -41,7 +41,7 @@ FetchContent_Declare(benchmark
 FetchContent_MakeAvailable(googletest benchmark)
 
 add_library(lob STATIC src/naive_matcher.cpp src/order_book.cpp src/matching_engine.cpp src/replay.cpp
-  src/nse_fao.cpp)
+  src/nse_fao.cpp src/nse_events.cpp)
 target_include_directories(lob PUBLIC include)
 target_link_libraries(lob PUBLIC lob_flags)
 

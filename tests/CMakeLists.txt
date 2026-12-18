@@ -26,3 +26,12 @@ add_test(NAME NseConvertCli
     -DDATA_DIR=${CMAKE_SOURCE_DIR}/tests/data
     -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/nse_convert_cli
     -P ${CMAKE_CURRENT_SOURCE_DIR}/nse_convert_cli_test.cmake)
+
+# End-to-end test of nse_compare on hand-made order and trade files (fake symbol, no NSE data).
+add_test(NAME NseCompareCli
+  COMMAND ${CMAKE_COMMAND}
+    -DCONVERT=$<TARGET_FILE:nse_convert>
+    -DCOMPARE=$<TARGET_FILE:nse_compare>
+    -DDATA_DIR=${CMAKE_SOURCE_DIR}/tests/data
+    -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/nse_compare_cli
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/nse_compare_cli_test.cmake)
