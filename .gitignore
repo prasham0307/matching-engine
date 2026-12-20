@@ -86,3 +86,10 @@ docs/LEARNING.md
 nse-data/
 **/nse-data/**/*.txt
 *.contracts
+
+# WebAssembly build and demo site (web/): dependencies, build output, and the engine module
+# copied in by the WASM build
+build-wasm/
+node_modules/
+dist/
+web/src/wasm/

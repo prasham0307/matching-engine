@@ -13,6 +13,22 @@
 
 namespace lob {
 
+// One resting order as queue_depth() reports it: qty is the size it rested with, remaining what is
+// still open, seq its arrival number (lower is earlier in the queue).
+struct QueuedOrder {
+  uint64_t id;
+  uint32_t qty;
+  uint32_t remaining;
+  uint64_t seq;
+};
+
+// One price level and its orders in time priority.
+struct LevelQueue {
+  int64_t price;
+  uint64_t total_qty;
+  std::vector<QueuedOrder> orders;
+};
+
 // Single-symbol limit order book. Each side keeps its price levels in a flat array over a window
 // of ticks (PriceLevels), each level is an intrusive doubly linked FIFO of resting orders, the
 // orders come from an OrderPool, and an IdIndex maps order ids to orders. Same public interface
@@ -68,6 +84,9 @@ class OrderBook {
 
   // (price, total qty) for every level on one side, best price first. Read-only, for display.
   std::vector<std::pair<int64_t, uint64_t>> depth(Side side) const;
+  // Every level on one side, best price first, with its resting orders in time priority (queue
+  // order). Read-only and allocating, for display and tests.
+  std::vector<LevelQueue> queue_depth(Side side) const;
 
   bool is_resting(uint64_t id) const { return index_.contains(id); }
 

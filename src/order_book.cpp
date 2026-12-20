@@ -117,6 +117,20 @@ std::vector<std::pair<int64_t, uint64_t>> OrderBook::depth(Side side) const {
   return levels;
 }
 
+std::vector<LevelQueue> OrderBook::queue_depth(Side side) const {
+  const auto snapshot = side == Side::Buy ? bids_.snapshot() : asks_.snapshot();
+  std::vector<LevelQueue> levels;
+  levels.reserve(snapshot.size());
+  for (const auto& [price, level] : snapshot) {
+    LevelQueue q{price, level->totalQty, {}};
+    for (const Order* o = level->head; o != nullptr; o = o->next) {
+      q.orders.push_back({o->id, o->qty, o->remaining, o->seq});
+    }
+    levels.push_back(std::move(q));
+  }
+  return levels;
+}
+
 template <class Levels>
 bool OrderBook::check_side(const Levels& book, Side side, std::size_t& counted) const {
   if (!book.check_structure()) return false;  // bitmap, best cursor and fallback map

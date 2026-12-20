@@ -28,6 +28,20 @@ else()
     $<$<CONFIG:Debug>:-fsanitize=address,undefined>)
 endif()
 
+set(LOB_SOURCES src/naive_matcher.cpp src/order_book.cpp src/matching_engine.cpp src/replay.cpp
+  src/nse_fao.cpp src/nse_events.cpp)
+
+if(EMSCRIPTEN)
+  # WebAssembly build (emcmake cmake -S . -B build-wasm): the engine library plus web/, nothing
+  # else. The native tests, benchmarks and tools are left out; web/CMakeLists.txt says why.
+  add_library(lob STATIC ${LOB_SOURCES})
+  target_include_directories(lob PUBLIC include)
+  target_link_libraries(lob PUBLIC lob_flags)
+  enable_testing()
+  add_subdirectory(web)
+  return()
+endif()
+
 include(FetchContent)
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
@@ -40,8 +54,7 @@ FetchContent_Declare(benchmark
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(googletest benchmark)
 
-add_library(lob STATIC src/naive_matcher.cpp src/order_book.cpp src/matching_engine.cpp src/replay.cpp
-  src/nse_fao.cpp src/nse_events.cpp)
+add_library(lob STATIC ${LOB_SOURCES})
 target_include_directories(lob PUBLIC include)
 target_link_libraries(lob PUBLIC lob_flags)
 

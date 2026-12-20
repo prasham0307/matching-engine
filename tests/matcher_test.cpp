@@ -513,4 +513,50 @@ TEST(OrderBookIndex, FilledAndCancelledOrdersLeaveTheIndex) {
   EXPECT_TRUE(book.check_invariants());
 }
 
+
+TEST(OrderBookDepth, QueueDepthListsEachLevelsOrdersInTimePriority) {
+  OrderBook book;
+  NaiveMatcher naive;
+  book.submit_limit(1, Side::Buy, 100, 5);
+  book.submit_limit(2, Side::Buy, 101, 3);
+  book.submit_limit(3, Side::Buy, 100, 7);
+  book.submit_limit(4, Side::Sell, 103, 2);
+  book.submit_limit(5, Side::Sell, 102, 4);
+  book.submit_market(6, Side::Sell, 1);  // takes 1 of order 2, which keeps its place
+
+  const auto bids = book.queue_depth(Side::Buy);
+  ASSERT_EQ(bids.size(), 2u);
+  EXPECT_EQ(bids[0].price, 101);
+  EXPECT_EQ(bids[0].total_qty, 2u);
+  ASSERT_EQ(bids[0].orders.size(), 1u);
+  EXPECT_EQ(bids[0].orders[0].id, 2u);
+  EXPECT_EQ(bids[0].orders[0].qty, 3u);
+  EXPECT_EQ(bids[0].orders[0].remaining, 2u);
+  EXPECT_EQ(bids[1].price, 100);
+  EXPECT_EQ(bids[1].total_qty, 12u);
+  ASSERT_EQ(bids[1].orders.size(), 2u);
+  EXPECT_EQ(bids[1].orders[0].id, 1u);  // first in, first in the queue
+  EXPECT_EQ(bids[1].orders[1].id, 3u);
+  EXPECT_LT(bids[1].orders[0].seq, bids[1].orders[1].seq);
+
+  const auto asks = book.queue_depth(Side::Sell);
+  ASSERT_EQ(asks.size(), 2u);
+  EXPECT_EQ(asks[0].price, 102);
+  EXPECT_EQ(asks[1].price, 103);
+
+  // The same book through NaiveMatcher: its orders() hold the same resting orders.
+  naive.submit_limit(1, Side::Buy, 100, 5);
+  naive.submit_limit(2, Side::Buy, 101, 3);
+  naive.submit_limit(3, Side::Buy, 100, 7);
+  naive.submit_limit(4, Side::Sell, 103, 2);
+  naive.submit_limit(5, Side::Sell, 102, 4);
+  naive.submit_market(6, Side::Sell, 1);
+  ASSERT_EQ(naive.orders().size(), 5u);
+  uint64_t naive_bid_100 = 0;
+  for (const lob::Order& o : naive.orders()) {
+    if (o.side == Side::Buy && o.price == 100) naive_bid_100 += o.remaining;
+  }
+  EXPECT_EQ(naive_bid_100, bids[1].total_qty);
+}
+
 }  // namespace

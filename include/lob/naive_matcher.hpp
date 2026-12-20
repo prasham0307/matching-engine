@@ -26,6 +26,9 @@ class NaiveMatcher {
   // Inspection helpers, used by the fuzz test to measure how often operations hit the book.
   bool is_resting(uint64_t id) const;
   std::size_t resting_count() const { return book_.size(); }
+  // The resting orders, in no particular order (each carries side, price and seq). Read-only, for
+  // display.
+  const std::vector<Order>& orders() const { return book_; }
 
  private:
   // Matches an incoming order against the book, appending trades to `out`.
