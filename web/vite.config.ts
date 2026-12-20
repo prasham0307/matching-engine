@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 // The engine module (src/wasm/lob.mjs and lob.wasm) is built by the WASM CMake configuration and
@@ -12,4 +12,6 @@ export default defineConfig({
     alias: { '@lob-wasm': fileURLToPath(new URL('./src/wasm/lob.mjs', import.meta.url)) },
   },
   build: { target: 'es2022' },
+  // Unit tests run in Node against the same WASM module (build build-wasm first).
+  test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

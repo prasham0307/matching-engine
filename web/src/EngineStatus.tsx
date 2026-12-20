@@ -29,29 +29,31 @@ export function EngineStatus() {
     };
   }, []);
 
+  // A compact line in the header: the self-test result is in the tooltip.
   if (status.state === 'loading') {
-    return <p className="status" role="status">Loading engine...</p>;
+    return (
+      <span className="engine-status" role="status">
+        <span className="dot" aria-hidden="true" />
+        <span className="label">Loading engine</span>
+      </span>
+    );
   }
   if (status.state === 'error') {
     return (
-      <p className="status status-error" role="alert">
-        Engine failed to load: {status.message}
-      </p>
+      <span className="engine-status" role="alert" title={status.message}>
+        <span className="dot dot-bad" aria-hidden="true" />
+        <span className="label">Engine failed to load</span>
+      </span>
     );
   }
   return (
-    <div className="status status-ready" role="status">
-      <span className="dot" aria-hidden="true" />
-      <strong>Engine ready</strong>
-      <span className="muted">after one order: buy 10 at 100</span>
-      <span className="quote">
-        <span>
-          Best bid <b>{status.bid ?? 'none'}</b>
-        </span>
-        <span>
-          Best ask <b>{status.ask ?? 'none'}</b>
-        </span>
-      </span>
-    </div>
+    <span
+      className="engine-status"
+      role="status"
+      title={`Self-test: after buy 10 at 100, best bid ${status.bid ?? 'none'}, best ask ${status.ask ?? 'none'}`}
+    >
+      <span className="dot dot-ok" aria-hidden="true" />
+      <span className="label">Engine ready</span>
+    </span>
   );
 }

@@ -1,0 +1,80 @@
+/* Design tokens: the only place colours, type sizes, spacing and radii are defined.
+   Every text colour here meets WCAG AA (4.5:1) on bg, surface and surface-2 in its theme. */
+
+:root {
+  /* Type: IBM Plex Sans for prose, IBM Plex Mono (tabular by design) for every number. */
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --size-xs: 12px;
+  --size-sm: 13px;
+  --size-md: 15px;
+  --size-lg: 20px;
+  --size-xl: 28px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading: 1.5;
+
+  /* Spacing: a 4px grid. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius: 4px;
+  --hairline: 1px solid var(--border);
+  --row: 28px; /* height of one ladder or tape row */
+  --page-max: 1320px;
+
+  --flash: 220ms;
+
+  /* Light theme. */
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f0f0ed;
+  --border: #e3e3df;
+  --border-strong: #cdcdc8;
+  --text: #1a1a19;
+  --text-2: #52524d;
+  --text-3: #6b6b65;
+  --accent: #2453c4;
+  --accent-soft: rgba(36, 83, 196, 0.1);
+  --bid: #1b7346;
+  --bid-bar: rgba(27, 115, 70, 0.26);
+  --bid-soft: rgba(27, 115, 70, 0.08);
+  --bid-fill: rgba(27, 115, 70, 0.12);
+  --ask: #b0372f;
+  --ask-bar: rgba(176, 55, 47, 0.24);
+  --ask-soft: rgba(176, 55, 47, 0.06);
+  --ask-fill: rgba(176, 55, 47, 0.1);
+  --warn: #8a5500;
+  --flash-bg: rgba(36, 83, 196, 0.14);
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #0f0f10;
+  --surface: #161618;
+  --surface-2: #1d1d20;
+  --border: #29292d;
+  --border-strong: #3b3b41;
+  --text: #ececee;
+  --text-2: #a6a6ad;
+  --text-3: #86868e;
+  --accent: #7ba4f4;
+  --accent-soft: rgba(123, 164, 244, 0.12);
+  --bid: #5ec08d;
+  --bid-bar: rgba(94, 192, 141, 0.4);
+  --bid-soft: rgba(94, 192, 141, 0.07);
+  --bid-fill: rgba(94, 192, 141, 0.14);
+  --ask: #ec8378;
+  --ask-bar: rgba(236, 131, 120, 0.38);
+  --ask-soft: rgba(236, 131, 120, 0.06);
+  --ask-fill: rgba(236, 131, 120, 0.13);
+  --warn: #d9a744;
+  --flash-bg: rgba(123, 164, 244, 0.18);
+  color-scheme: dark;
+}

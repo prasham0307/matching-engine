@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { EngineStatus } from './EngineStatus';
 import { Theme, useTheme } from './theme';
+import { TradeTab } from './trade/TradeTab';
 
 const REPO_URL = 'https://github.com/prasham0307/matching-engine';
 
@@ -32,34 +33,42 @@ export function App() {
   return (
     <div className="page">
       <header className="header">
-        <div className="title-row">
-          <div>
-            <h1 className="title">matching-engine</h1>
-            <p className="tagline">A C++20 limit order book matching engine, running in your browser through WebAssembly.</p>
-          </div>
-          <div className="header-actions">
-            <ThemeToggle theme={theme} onChange={setTheme} />
-            <a className="button" href={REPO_URL} target="_blank" rel="noreferrer">
-              GitHub
-            </a>
-          </div>
+        <div className="brand">
+          <h1 className="brand-name">matching-engine</h1>
+          <p className="brand-desc">A C++20 limit order book matching engine, running in your browser through WebAssembly.</p>
         </div>
-        <nav className="tabs" aria-label="Sections">
-          {TABS.map((t) => (
-            <a key={t.id} href={`#${t.id}`} className="tab" aria-current={t.id === tab ? 'page' : undefined}>
-              {t.label}
-            </a>
-          ))}
-        </nav>
+        <div className="header-right">
+          <EngineStatus />
+          <ThemeToggle theme={theme} onChange={setTheme} />
+          <a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+        </div>
       </header>
+      <nav className="tabs" aria-label="Sections">
+        {TABS.map((t) => (
+          <a key={t.id} href={`#${t.id}`} className="tab" aria-current={t.id === tab ? 'page' : undefined}>
+            {t.label}
+          </a>
+        ))}
+      </nav>
 
       <main className="main">
-        <EngineStatus />
-        <section className="panel" aria-labelledby="tab-title">
-          <h2 id="tab-title">{current.label}</h2>
-          <p className="muted">{current.blurb}</p>
-          <p className="placeholder">Coming soon.</p>
-        </section>
+        {tab === 'trade' ? (
+          <TradeTab />
+        ) : (
+          <section className="panel placeholder" aria-labelledby="tab-title">
+            <div className="panel-head">
+              <h2 className="panel-title" id="tab-title">
+                {current.label}
+              </h2>
+            </div>
+            <div className="panel-body">
+              <p>{current.blurb}</p>
+              <p className="faint">Not built yet.</p>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );
@@ -68,7 +77,7 @@ export function App() {
 function ThemeToggle({ theme, onChange }: { theme: Theme; onChange: (t: Theme) => void }) {
   const next: Theme = theme === 'dark' ? 'light' : 'dark';
   return (
-    <button type="button" className="button" onClick={() => onChange(next)} aria-label={`Switch to ${next} mode`}>
+    <button type="button" className="btn" onClick={() => onChange(next)} aria-label={`Switch to ${next} mode`}>
       {theme === 'dark' ? 'Light' : 'Dark'}
     </button>
   );
