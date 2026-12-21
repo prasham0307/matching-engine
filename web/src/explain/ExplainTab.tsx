@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { loadEngine } from '../engine';
 import type { LobModule } from '../lob';
 import { CodeLinks } from '../trade/CodeLinks';
-import { BookView } from './BookView';
+import { BookView, rowPrices } from './BookView';
 import { buildWalkthrough, WalkStep } from './walkthrough';
 
 export function ExplainTab() {
@@ -95,6 +95,9 @@ function Walkthrough({ lob }: { lob: LobModule }) {
 }
 
 function StepBody({ step }: { step: WalkStep }) {
+  // Both books share one set of rows, so a price sits on the same row before and after.
+  const askRows = rowPrices(step.after.asks, step.before?.asks ?? []);
+  const bidRows = rowPrices(step.after.bids, step.before?.bids ?? []);
   return (
     <div className="panel-body step-body">
       {step.action && (
@@ -141,15 +144,26 @@ function StepBody({ step }: { step: WalkStep }) {
 
       <div className={step.before ? 'books' : 'books books-one'}>
         {step.before && (
-          <BookView label="Before" asks={step.before.asks} bids={step.before.bids} acting={step.acting} matched={step.matched} />
+          <BookView
+            label="Before"
+            asks={step.before.asks}
+            bids={step.before.bids}
+            askRows={askRows}
+            bidRows={bidRows}
+            acting={step.acting}
+            matched={step.matched}
+          />
         )}
         <BookView
           label={step.before ? 'After' : 'Book'}
           asks={step.after.asks}
           bids={step.after.bids}
+          askRows={askRows}
+          bidRows={bidRows}
           acting={step.acting}
           matched={step.matched}
           changed={step.changed}
+          cleared={step.cleared}
         />
       </div>
 

@@ -109,6 +109,7 @@ export interface WalkStep {
   side: Side | null; // the acting order's side, for the taker colour on its trades
   matched: number[]; // resting orders it traded with, in fill order
   changed: Record<Side, Set<number>>; // levels whose total changed, on the after book
+  cleared: Record<Side, Set<number>>; // levels on the before book that this step emptied
   verify: VerifyState;
 }
 
@@ -130,6 +131,7 @@ export function buildWalkthrough(lob: LobModule): WalkStep[] {
       side: null,
       matched: [],
       changed: { buy: new Set(), sell: new Set() },
+      cleared: { buy: new Set(), sell: new Set() },
       verify: s.verify,
     },
   ];
@@ -151,6 +153,8 @@ export function buildWalkthrough(lob: LobModule): WalkStep[] {
       label = describeAction(a);
       trades = a.kind === 'cancel' ? s.cancel(a.id) : s.modify(a.id, a.price, a.qty);
     }
+    const after = snap();
+    const gone = (was: Level[], now: Level[]) => new Set(was.filter((l) => !now.some((m) => m.price === l.price)).map((l) => l.price));
     steps.push({
       title: step.title,
       action: label.charAt(0).toUpperCase() + label.slice(1),
@@ -158,12 +162,13 @@ export function buildWalkthrough(lob: LobModule): WalkStep[] {
       rules: step.rules,
       why: step.why,
       before,
-      after: snap(),
+      after,
       trades,
       acting,
       side,
       matched: trades.map((t) => t.maker),
       changed: { buy: new Set(s.changed.buy), sell: new Set(s.changed.sell) },
+      cleared: { buy: gone(before.bids, after.bids), sell: gone(before.asks, after.asks) },
       verify: s.verify,
     });
   }

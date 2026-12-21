@@ -1109,6 +1109,14 @@ kbd {
   border-style: dashed;
 }
 
+.ladder tr.cleared td {
+  opacity: 0.55;
+}
+
+.ladder tr.blank td {
+  height: var(--row);
+}
+
 .ladder tr.changed td {
   background: var(--flash-bg);
 }
@@ -1172,6 +1180,14 @@ kbd {
 .segmented-4 {
   grid-template-columns: repeat(4, 1fr);
   min-width: 240px;
+}
+
+.pb-flow .segmented {
+  min-width: 280px;
+}
+
+.pb-flow .segmented button {
+  padding: 0 var(--space-3);
 }
 
 .pb-seed {
@@ -1309,6 +1325,8 @@ kbd {
   .pb-controls {
     align-items: stretch;
   }
+  .pb-flow,
+  .pb-flow .segmented,
   .pb-speed,
   .segmented-4 {
     min-width: 0;

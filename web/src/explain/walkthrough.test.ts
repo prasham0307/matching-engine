@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import createLob from '@lob-wasm';
 import type { Level, LobModule } from '../lob';
+import { rowPrices } from './BookView';
 import { buildWalkthrough, SCRIPT, WalkStep } from './walkthrough';
 
 let steps: WalkStep[];
@@ -59,5 +60,14 @@ describe('Explain walkthrough', () => {
       [20, 24, 104, 4],
     ]);
     expect(steps[7].after.asks).toEqual([]);
+  });
+
+  it('marks emptied levels as cleared and lines both books up by price', () => {
+    expect([...steps[3].cleared.sell]).toEqual([101]); // the sweep empties 101
+    expect([...steps[5].cleared.sell]).toEqual([103]); // the cancel empties 103
+    expect([...steps[7].cleared.sell].sort()).toEqual([102, 104]); // the market order empties both
+    expect(steps[1].cleared).toEqual({ buy: new Set(), sell: new Set() });
+    // Step 3: 101 is gone afterwards but keeps its row in both books.
+    expect(rowPrices(steps[3].after.asks, steps[3].before!.asks)).toEqual([104, 103, 102, 101]);
   });
 });
