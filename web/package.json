@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --base=/matching-engine/",
+    "preview:pages": "vite preview --base=/matching-engine/ --port 4173 --strictPort",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

@@ -1,0 +1,79 @@
+# Builds the engine to WebAssembly, tests it, builds the demo site and publishes it to GitHub
+# Pages at https://prasham0307.github.io/matching-engine/ on every push to main.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push replaces a queued one but never cancels a running deploy.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same Emscripten as the local builds (emcc 7.0.5), cached between runs.
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.5
+          actions-cache-folder: emsdk-cache
+
+      - name: Build the engine to WebAssembly
+        run: |
+          emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-wasm -j
+
+      # Same checksum and hashes as the native build (web/test/equivalence.mjs).
+      - name: WASM ctest
+        run: ctest --test-dir build-wasm --output-on-failure
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Plain npm ci: it installs exactly what web/package-lock.json lists and never re-resolves
+      # the tree, so no --legacy-peer-deps is needed. (Re-resolving from scratch with npm 10
+      # crashes inside npm on vitest's optional peer dependencies; npm 11 resolves the same tree
+      # cleanly, with no peer conflicts.)
+      - name: Install site dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: vitest
+        working-directory: web
+        run: npm test
+
+      # Production build with the base path of the Pages URL. import.meta.env.DEV is false here,
+      # so the dev-only "Force mismatch" control is not in the bundle; the check below proves it.
+      - name: Build the site
+        working-directory: web
+        run: |
+          npm run build:pages
+          if grep -rl "Force mismatch" dist; then echo "dev-only control found in the build"; exit 1; fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
