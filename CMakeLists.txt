@@ -29,7 +29,7 @@ else()
 endif()
 
 set(LOB_SOURCES src/naive_matcher.cpp src/order_book.cpp src/matching_engine.cpp src/replay.cpp
-  src/nse_fao.cpp src/nse_events.cpp)
+  src/nse_fao.cpp src/nse_events.cpp src/nse_compare.cpp)
 
 if(EMSCRIPTEN)
   # WebAssembly build (emcmake cmake -S . -B build-wasm): the engine library plus web/, nothing

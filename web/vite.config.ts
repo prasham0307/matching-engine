@@ -12,6 +12,8 @@ export default defineConfig({
     alias: { '@lob-wasm': fileURLToPath(new URL('./src/wasm/lob.mjs', import.meta.url)) },
   },
   build: { target: 'es2022' },
+  // The NSE replay worker loads the engine with a dynamic import, which needs an ES module worker.
+  worker: { format: 'es' },
   // Unit tests run in Node against the same WASM module (build build-wasm first).
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

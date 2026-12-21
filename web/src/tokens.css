@@ -56,6 +56,10 @@
   --ask-fill: rgba(176, 55, 47, 0.1);
   --warn: #8a5500;
   --flash-bg: rgba(36, 83, 196, 0.14);
+  /* Chart series, in fixed order: categorical slots 1 to 3, checked for colour-vision separation. */
+  --series-1: #257de0;
+  --series-2: #00b894;
+  --series-3: #f47230;
   color-scheme: light;
 }
 
@@ -80,6 +84,9 @@
   --ask-fill: rgba(236, 131, 120, 0.13);
   --warn: #d9a744;
   --flash-bg: rgba(123, 164, 244, 0.18);
+  --series-1: #338ced;
+  --series-2: #00a888;
+  --series-3: #e76624;
   color-scheme: dark;
 }
 

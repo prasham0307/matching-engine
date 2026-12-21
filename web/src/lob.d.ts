@@ -104,6 +104,52 @@ export type NseConvertResult =
       tickPaise: number;
     };
 
+export interface NseCause {
+  cause: string;
+  first: number; // trades whose first cause this is
+  any: number; // trades this cause applies to at all
+}
+
+export interface NseTradeRow {
+  time: string; // IST, hh:mm:ss.micro
+  mark: 'exact' | 'different' | 'missed' | 'extra';
+  buy: number; // NSE order numbers
+  sell: number;
+  nsePrice?: number; // paise
+  nseQty?: number;
+  enginePrice?: number; // paise
+  engineQty?: number;
+}
+
+export interface NseContract {
+  id: number;
+  name: string;
+  nse: number;
+  exact: number;
+  different: number;
+  missed: number;
+  extra: number;
+  trades: NseTradeRow[];
+  // The engine's book at the end of the window, top levels, prices in paise.
+  book: { bids?: LevelTotal[]; asks?: LevelTotal[]; bidLevels?: number; askLevels?: number };
+}
+
+export type NseCompareResult =
+  | { ok: false; file: 'orders' | 'trades'; error: string }
+  | {
+      ok: true;
+      windowFrom: string;
+      windowTo: string;
+      eventsApplied: number;
+      nseTrades: number;
+      engineTrades: number;
+      match: { exact: number; different: number; missed: number; extra: number };
+      missedCauses: NseCause[];
+      extraCauses: NseCause[];
+      extraHitBy: { reason: string; count: number }[];
+      contracts: NseContract[];
+    };
+
 export interface LobModule {
   Engine: new () => Engine;
   NaiveMatcher: new () => NaiveMatcher;
@@ -112,4 +158,5 @@ export interface LobModule {
   generateEvents(events: number, symbols: number, seed: number): string;
   replayText(text: string, wantLog: boolean): ReplayResult;
   nseConvert(bytes: Uint8Array | string): NseConvertResult;
+  nseCompare(orders: Uint8Array, trades: Uint8Array, progress: (fraction: number) => void): NseCompareResult;
 }

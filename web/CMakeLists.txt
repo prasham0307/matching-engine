@@ -31,7 +31,7 @@ target_link_options(lob_wasm PRIVATE
   -sMODULARIZE=1
   -sEXPORT_ES6=1
   -sEXPORT_NAME=createLob
-  -sENVIRONMENT=web,node
+  -sENVIRONMENT=web,worker,node
   -sALLOW_MEMORY_GROWTH=1
   -sMAXIMUM_MEMORY=4GB)
 

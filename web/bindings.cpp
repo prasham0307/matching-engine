@@ -24,12 +24,14 @@
 #include <cstdio>
 #include <map>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <vector>
 
 #include "bench_common.hpp"
 #include "lob/matching_engine.hpp"
 #include "lob/naive_matcher.hpp"
+#include "lob/nse_compare.hpp"
 #include "lob/nse_events.hpp"
 #include "lob/nse_fao.hpp"
 #include "lob/order_book.hpp"
@@ -375,6 +377,184 @@ val nseConvert(const std::string& bytes) {
   return out;
 }
 
+// Reads a string in 1 MiB slices and reports how far it has got, as a fraction from `from` to
+// `from + span` of the whole job, through a JavaScript callback.
+class ProgressBuf : public std::streambuf {
+ public:
+  ProgressBuf(const std::string& s, val callback, double from, double span)
+      : s_(s), callback_(std::move(callback)), from_(from), span_(span) {}
+
+ protected:
+  int_type underflow() override {
+    if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
+    if (pos_ >= s_.size()) return traits_type::eof();
+    const std::size_t n = std::min<std::size_t>(kSlice, s_.size() - pos_);
+    char* p = const_cast<char*>(s_.data()) + pos_;
+    setg(p, p, p + n);
+    pos_ += n;
+    callback_(from_ + span_ * static_cast<double>(pos_) / static_cast<double>(s_.size()));
+    return traits_type::to_int_type(*p);
+  }
+
+ private:
+  static constexpr std::size_t kSlice = 1 << 20;
+  const std::string& s_;
+  val callback_;
+  double from_, span_;
+  std::size_t pos_ = 0;
+};
+
+std::string clock_text(uint64_t jiffies) { return lob::nse::format_time(jiffies).substr(11); }
+
+// nse_compare on an NSE F&O order file and trade file, both as bytes: the same lob::nse::Comparison
+// the native tool runs, so the counts are the tool's. `progress` is called with a fraction from 0
+// to 1. Everything the page shows comes back in one object and the comparison is freed, since a
+// full sample holds several hundred MB of books.
+//
+// The result has the match counts, both cause tables, every contract with a trade in the window
+// (its counts, its trades each marked exact, different, missed or extra, and the top levels of its
+// final book in the engine, prices in paise).
+val nseCompare(const std::string& orders, const std::string& trades, val progress) {
+  using lob::nse::Comparison;
+  constexpr std::size_t kBookLevels = 10;
+  val out = val::object();
+  std::string error;
+  auto cmp = std::make_unique<Comparison>();
+  {
+    ProgressBuf buf(orders, progress, 0.0, 0.55);
+    std::istream in(&buf);
+    const Comparison::Status st = cmp->read_orders(in, error);
+    if (st != Comparison::Status::Ok) {
+      out.set("ok", false);
+      out.set("file", "orders");
+      out.set("error", st == Comparison::Status::BadLine ? error : std::string("no order records on a real contract"));
+      return out;
+    }
+  }
+  cmp->replay();
+  progress(0.75);
+  {
+    ProgressBuf buf(trades, progress, 0.75, 0.2);
+    std::istream in(&buf);
+    if (cmp->read_trades(in, error) != Comparison::Status::Ok) {
+      out.set("ok", false);
+      out.set("file", "trades");
+      out.set("error", error);
+      return out;
+    }
+  }
+  cmp->analyse();
+
+  const auto& nse = cmp->nse_trades();
+  const auto& eng = cmp->engine_trades();
+  out.set("ok", true);
+  out.set("windowFrom", lob::nse::format_time(cmp->window_lo()));
+  out.set("windowTo", lob::nse::format_time(cmp->window_hi()));
+  out.set("eventsApplied", static_cast<double>(cmp->events_applied()));
+  out.set("nseTrades", static_cast<double>(cmp->window_nse().size()));
+  out.set("engineTrades", static_cast<double>(eng.size()));
+  val match = val::object();
+  match.set("exact", static_cast<double>(cmp->exact().size()));
+  match.set("different", static_cast<double>(cmp->different().size()));
+  match.set("missed", static_cast<double>(cmp->missed().size()));
+  match.set("extra", static_cast<double>(cmp->engine_only().size()));
+  out.set("match", match);
+
+  const auto cause = [](const char* text, std::size_t first, uint64_t any) {
+    val c = val::object();
+    c.set("cause", std::string(text));
+    c.set("first", static_cast<double>(first));
+    c.set("any", static_cast<double>(any));
+    return c;
+  };
+  val missed_causes = val::array(), extra_causes = val::array(), hit_by = val::array();
+  for (int c = 0; c < Comparison::kMissCount; ++c) {
+    missed_causes.call<void>("push", cause(Comparison::missed_text(c), cmp->missed_by()[c].size(), cmp->missed_any()[c]));
+  }
+  for (int c = 0; c < Comparison::kOnlyCount; ++c) {
+    extra_causes.call<void>("push", cause(Comparison::only_text(c), cmp->only_by()[c].size(), cmp->only_any()[c]));
+  }
+  for (int s = 0; s < lob::nse::kSkipReasonCount; ++s) {
+    if (cmp->maker_hit_by()[s] == 0) continue;
+    val h = val::object();
+    h.set("reason", std::string(lob::nse::skip_reason_text(static_cast<lob::nse::SkipReason>(s))));
+    h.set("count", static_cast<double>(cmp->maker_hit_by()[s]));
+    hit_by.call<void>("push", h);
+  }
+  out.set("missedCauses", missed_causes);
+  out.set("extraCauses", extra_causes);
+  out.set("extraHitBy", hit_by);
+
+  // Every trade of the comparison, by contract, marked.
+  struct Row {
+    uint64_t time;
+    const char* mark;
+    std::size_t nse;  // index into nse, or SIZE_MAX
+    std::size_t eng;  // index into eng, or SIZE_MAX
+  };
+  constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+  std::map<uint32_t, std::vector<Row>> rows;
+  for (const auto& [a, e] : cmp->exact()) rows[nse[a].symbol].push_back({nse[a].time, "exact", a, e});
+  for (const auto& [a, e] : cmp->different()) rows[nse[a].symbol].push_back({nse[a].time, "different", a, e});
+  for (const std::size_t a : cmp->missed()) rows[nse[a].symbol].push_back({nse[a].time, "missed", a, kNone});
+  for (const std::size_t e : cmp->engine_only()) rows[eng[e].symbol].push_back({eng[e].time, "extra", kNone, e});
+
+  val contracts = val::array();
+  for (const auto& [id, st] : cmp->by_contract()) {
+    val c = val::object();
+    c.set("id", id);
+    c.set("name", lob::nse::contract_name(cmp->contracts().contract(id)));
+    c.set("nse", static_cast<double>(st.nse));
+    c.set("exact", static_cast<double>(st.exact));
+    c.set("different", static_cast<double>(st.different));
+    c.set("missed", static_cast<double>(st.missed));
+    c.set("extra", static_cast<double>(st.engine_only));
+    std::vector<Row>& list = rows[id];
+    std::stable_sort(list.begin(), list.end(), [](const Row& a, const Row& b) { return a.time < b.time; });
+    val tl = val::array();
+    for (const Row& r : list) {
+      val t = val::object();
+      t.set("time", clock_text(r.time));
+      t.set("mark", std::string(r.mark));
+      const bool has_nse = r.nse != kNone;
+      const uint64_t buy = has_nse ? nse[r.nse].buy : eng[r.eng].buy;
+      const uint64_t sell = has_nse ? nse[r.nse].sell : eng[r.eng].sell;
+      t.set("buy", static_cast<double>(buy));
+      t.set("sell", static_cast<double>(sell));
+      if (has_nse) {
+        t.set("nsePrice", static_cast<double>(nse[r.nse].price));
+        t.set("nseQty", nse[r.nse].qty);
+      }
+      if (r.eng != kNone) {
+        t.set("enginePrice", static_cast<double>(eng[r.eng].price));
+        t.set("engineQty", eng[r.eng].qty);
+      }
+      tl.call<void>("push", t);
+    }
+    c.set("trades", tl);
+    val book = val::object();
+    if (const lob::OrderBook* b = cmp->engine().book(id)) {
+      for (const lob::Side side : {lob::Side::Buy, lob::Side::Sell}) {
+        val levels = val::array();
+        const auto d = b->depth(side);
+        for (std::size_t k = 0; k < d.size() && k < kBookLevels; ++k) {
+          val l = val::object();
+          l.set("price", static_cast<double>(d[k].first * lob::nse::kTickPaise));
+          l.set("totalQty", static_cast<double>(d[k].second));
+          levels.call<void>("push", l);
+        }
+        book.set(side == lob::Side::Buy ? "bids" : "asks", levels);
+        book.set(side == lob::Side::Buy ? "bidLevels" : "askLevels", static_cast<double>(d.size()));
+      }
+    }
+    c.set("book", book);
+    contracts.call<void>("push", c);
+  }
+  out.set("contracts", contracts);
+  progress(1.0);
+  return out;
+}
+
 }  // namespace
 
 EMSCRIPTEN_BINDINGS(lob) {
@@ -410,4 +590,5 @@ EMSCRIPTEN_BINDINGS(lob) {
   function("generateEvents", &generateEvents);
   function("replayText", &replayText);
   function("nseConvert", &nseConvert);
+  function("nseCompare", &nseCompare);
 }

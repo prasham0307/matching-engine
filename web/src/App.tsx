@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { EngineStatus } from './EngineStatus';
 import { ExplainTab } from './explain/ExplainTab';
 import { PlaybackTab } from './playback/PlaybackTab';
+import { ResultsTab } from './results/ResultsTab';
 import { Theme, useTheme } from './theme';
 import { TradeTab } from './trade/TradeTab';
 
@@ -38,7 +39,6 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const current = TABS.find((t) => t.id === tab)!;
   return (
     <div className="page">
       <header className="header">
@@ -77,17 +77,7 @@ export function App() {
         ) : tab === 'playback' ? (
           <PlaybackTab />
         ) : (
-          <section className="panel placeholder" aria-labelledby="tab-title">
-            <div className="panel-head">
-              <h2 className="panel-title" id="tab-title">
-                {current.label}
-              </h2>
-            </div>
-            <div className="panel-body">
-              <p>{current.blurb}</p>
-              <p className="faint">Not built yet.</p>
-            </div>
-          </section>
+          <ResultsTab />
         )}
       </main>
     </div>
