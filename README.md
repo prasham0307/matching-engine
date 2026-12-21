@@ -2,7 +2,9 @@
 
 A limit order book matching engine in C++20. It matches limit, market, cancel and modify orders with price-time priority, one order book per symbol, with integer tick prices. Correctness is checked by differential fuzzing against a simple reference matcher, and throughput went from 6.07M to 10.51M orders per second in measured optimization steps.
 
-![lob_demo: help, the example book, a crossing limit order, a cancel, and the book](docs/demo.gif)
+Live demo: https://prasham0307.github.io/matching-engine/
+
+![The Trade tab of the live demo: the example book after buy 8 at 102 sweeps 101 and part of 102, with the depth chart and the three trades](docs/demo-trade.png)
 
 ## Features
 
@@ -26,6 +28,10 @@ Requires Linux (tested on Ubuntu 24.04 under WSL2), g++ 13 or another C++20 comp
 
 `lob_latency` must print checksum `002f8ec71a31eeb9`; the replay gives 550,871 trades and hash `0xde0a019985dd119f`. A Debug build (`-DCMAKE_BUILD_TYPE=Debug`) adds AddressSanitizer and UndefinedBehaviorSanitizer.
 
+![lob_demo: help, the example book, a crossing limit order, a cancel, and the book](docs/demo.gif)
+
+To run the site locally, build the engine to WebAssembly with Emscripten (`emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release && cmake --build build-wasm`), then run `npm ci && npm run dev` in `web/`.
+
 ## Results
 
 | Version | p50 | p99 | p99.9 | Orders/sec |
@@ -44,7 +50,7 @@ Mean latency, 2026-12-18: 131.0 ns (p50 90 ns in the same run; single run, not i
 `nse_convert` turns NSE F&O order records into replay events and `nse_compare` replays them, one book per contract, and checks every trade against NSE's trade file: on NSE's free sample it reproduces 1,213 of 1,384 NSE trades exactly (87.6%). Get the sample from NSE's EOD and historical data subscription page ("Sample Files for F&O Order & Trade Data") and unzip it outside the repo, here in `../nse-data`:
 
     ./build-release/tools/nse_convert ../nse-data/FAO/FAO_Orders_DDMMYYYY_XX.txt ../nse-data/orders.events
-    ./build-release/tools/lob_replay ../nse-data/orders.events --centre-windows --trades ../nse-data/orders.trades
+    ./build-release/tools/lob_replay ../nse-data/orders.events --trades ../nse-data/orders.trades
     ./build-release/tools/nse_compare ../nse-data/FAO/FAO_Orders_DDMMYYYY_XX.txt ../nse-data/FAO/FAO_Trades_DDMMYYYY_XX.txt ../nse-data/orders.events.contracts
 
 - Only the first 12 seconds of one trading day (what the sample holds)
