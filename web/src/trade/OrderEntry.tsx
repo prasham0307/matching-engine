@@ -53,7 +53,7 @@ export function OrderEntry({ onSubmit, onReset, onExample, onRandom }: Props) {
   const qtyError = showErrors ? errors.qty : undefined;
 
   return (
-    <section className="panel" aria-labelledby="entry-title">
+    <section className="panel entry-panel" aria-labelledby="entry-title">
       <div className="panel-head">
         <h2 className="panel-title" id="entry-title">
           New order
@@ -134,10 +134,10 @@ export function OrderEntry({ onSubmit, onReset, onExample, onRandom }: Props) {
         <button type="submit" className={`submit submit-${form.side}`}>
           {label}
         </button>
-        <p className="hint">
+        <p className="hint key-hint">
           <kbd>Enter</kbd> submits. <kbd>B</kbd> and <kbd>S</kbd> switch side.
-          {form.type === 'market' && ' A market order takes what it can and never rests.'}
         </p>
+        {form.type === 'market' && <p className="hint">A market order takes what it can and never rests.</p>}
       </form>
       <div className="book-actions">
         <span className="section-label">Book</span>

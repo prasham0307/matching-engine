@@ -11,7 +11,14 @@ const TABS = [
   { id: 'playback', label: 'Playback', blurb: 'Replay a stream of orders, step by step.' },
   { id: 'results', label: 'Results', blurb: 'Measured speed and the NSE replay comparison.' },
 ] as const;
-type TabId = (typeof TABS)[number]['id'];
+// Headline numbers. Sources: README.md and docs/RESULTS.md (throughput, NSE replay) and `ctest -N` (native tests).
+const FACTS = [
+  { num: '10.51M', label: 'orders/sec (synthetic, native)' },
+  { num: '87.6%', label: 'of real NSE trades reproduced exactly' },
+  { num: '208', label: 'tests' },
+];
+
+type TabId =(typeof TABS)[number]['id'];
 
 // The tab lives in the URL hash (#trade, #explain, ...) so it survives a reload and can be linked.
 function tabFromHash(): TabId {
@@ -45,6 +52,13 @@ export function App() {
           </a>
         </div>
       </header>
+      <p className="intro">
+        {FACTS.map((f) => (
+          <a key={f.num} className="fact" href="#results">
+            <span className="fact-num">{f.num}</span> <span className="fact-label">{f.label}</span>
+          </a>
+        ))}
+      </p>
       <nav className="tabs" aria-label="Sections">
         {TABS.map((t) => (
           <a key={t.id} href={`#${t.id}`} className="tab" aria-current={t.id === tab ? 'page' : undefined}>

@@ -1,6 +1,7 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, useEffect, useRef, useState } from 'react';
 import type { Level, Side } from '../lob';
 import { CodeLinks } from './CodeLinks';
+import { DepthChart } from './DepthChart';
 import { RestingOrder, validatePrice, validateQty } from './session';
 
 interface Props {
@@ -28,14 +29,14 @@ export function Ladder({ asks, bids, changed, version, selected, onSelect, onCan
     levels.map((l) => {
       const flash = changed[side].has(l.price);
       return (
-        <tr key={`${l.price}-${flash ? version : 0}`} className={`level ${side === 'sell' ? 'ask' : 'bid'}${flash ? ' flash' : ''}`}>
+        <tr
+          key={`${l.price}-${flash ? version : 0}`}
+          className={`level ${side === 'sell' ? 'ask' : 'bid'}${flash ? ' flash' : ''}`}
+          // Depth: a faint bar behind the whole row, growing from the price, scaled to the largest level.
+          style={{ '--depth': `${(l.totalQty / maxQty) * 100}%` } as CSSProperties}
+        >
           <td className="num price">{l.price}</td>
           <td className="num">{l.totalQty}</td>
-          <td>
-            <div className="bar-track" aria-hidden="true">
-              <div className="bar" style={{ width: `${(l.totalQty / maxQty) * 100}%` }} />
-            </div>
-          </td>
           <td>
             <div className="queue">
               {l.orders.map((o, i) => (
@@ -59,7 +60,7 @@ export function Ladder({ asks, bids, changed, version, selected, onSelect, onCan
     });
 
   return (
-    <section className="panel" aria-labelledby="ladder-title">
+    <section className="panel book-panel" aria-labelledby="ladder-title">
       <div className="panel-head">
         <h2 className="panel-title" id="ladder-title">
           Order book
@@ -70,32 +71,30 @@ export function Ladder({ asks, bids, changed, version, selected, onSelect, onCan
         <colgroup>
           <col className="c-price" />
           <col className="c-qty" />
-          <col className="c-depth" />
           <col />
         </colgroup>
         <thead>
           <tr>
             <th className="num">Price</th>
             <th className="num">Qty</th>
-            <th>Depth</th>
             <th>Queue, front first</th>
           </tr>
         </thead>
         <tbody>
           <tr className="side-label">
-            <td colSpan={4}>
+            <td colSpan={3}>
               <span className="ask-word">Asks</span> <span className="faint">sell orders, best at the bottom</span>
             </td>
           </tr>
           {asks.length === 0 ? (
             <tr className="empty-row">
-              <td colSpan={4}>No asks</td>
+              <td colSpan={3}>No asks</td>
             </tr>
           ) : (
             rows('sell', [...asks].reverse())
           )}
           <tr className="spread-row">
-            <td colSpan={4}>
+            <td colSpan={3}>
               <span className="spread">
                 <span>
                   Best ask <b>{bestAsk ?? 'none'}</b>
@@ -111,13 +110,13 @@ export function Ladder({ asks, bids, changed, version, selected, onSelect, onCan
           </tr>
           {bids.length === 0 ? (
             <tr className="empty-row">
-              <td colSpan={4}>No bids</td>
+              <td colSpan={3}>No bids</td>
             </tr>
           ) : (
             rows('buy', bids)
           )}
           <tr className="side-label">
-            <td colSpan={4}>
+            <td colSpan={3}>
               <span className="bid-word">Bids</span> <span className="faint">buy orders, best at the top</span>
             </td>
           </tr>
@@ -125,6 +124,7 @@ export function Ladder({ asks, bids, changed, version, selected, onSelect, onCan
       </table>
       <p className="hint ladder-hint">Click an order in a queue to cancel or modify it.</p>
       {selected && <OrderEditor key={selected.id} order={selected} onClose={() => onSelect(null)} onCancel={onCancel} onModify={onModify} />}
+      <DepthChart bids={bids} asks={asks} version={version} />
     </section>
   );
 }
