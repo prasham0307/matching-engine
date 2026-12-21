@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { EngineStatus } from './EngineStatus';
+import { ExplainTab } from './explain/ExplainTab';
+import { PlaybackTab } from './playback/PlaybackTab';
 import { Theme, useTheme } from './theme';
 import { TradeTab } from './trade/TradeTab';
 
@@ -70,6 +72,10 @@ export function App() {
       <main className="main">
         {tab === 'trade' ? (
           <TradeTab />
+        ) : tab === 'explain' ? (
+          <ExplainTab />
+        ) : tab === 'playback' ? (
+          <PlaybackTab />
         ) : (
           <section className="panel placeholder" aria-labelledby="tab-title">
             <div className="panel-head">

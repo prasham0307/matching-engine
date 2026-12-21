@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import createLob from '@lob-wasm';
 import type { Level, LobModule } from '../lob';
-import { cumulative, depthAt, depthView, sampleDepth } from './depth';
+import { cumulative, depthAt, depthView, priceLabels, sampleDepth } from './depth';
 import { TradeSession } from './session';
 
 let lob: LobModule;
@@ -57,5 +57,35 @@ describe('cumulative depth', () => {
     expect(view.lo).toBeLessThan(50);
     expect(view.hi).toBeGreaterThan(50);
     expect(cumulative([])).toEqual([]);
+  });
+});
+
+describe('price labels', () => {
+  const overlaps = (ls: { price: number; x: number; anchor: string }[], cw: number) =>
+    ls.some((l, i) => {
+      if (i === 0) return false;
+      const span = (m: typeof l) => {
+        const w = String(m.price).length * cw;
+        return m.anchor === 'end' ? [m.x - w, m.x] : m.anchor === 'start' ? [m.x, m.x + w] : [m.x - w / 2, m.x + w / 2];
+      };
+      return span(l)[0] < span(ls[i - 1])[1];
+    });
+
+  it('labels every level of the example book, left to right', () => {
+    const view = depthView([level(100, 8), level(99, 10)], [level(101, 5), level(102, 6), level(103, 4)])!;
+    expect(priceLabels(view, 600, 7.5).map((l) => l.price)).toEqual([99, 100, 101, 102, 103]);
+  });
+
+  it('labels every Nth level when there are more than 12, without overlaps, keeping the best prices', () => {
+    const bids = Array.from({ length: 20 }, (_, i) => level(100 - i, 1));
+    const asks = Array.from({ length: 20 }, (_, i) => level(101 + i, 1));
+    const view = depthView(bids, asks)!;
+    for (const width of [340, 600, 1000]) {
+      const labels = priceLabels(view, width, 7.5);
+      expect(labels.length).toBeLessThanOrEqual(14);
+      expect(labels.map((l) => l.price)).toContain(100);
+      expect(labels.map((l) => l.price)).toContain(101);
+      expect(overlaps(labels, 7.5)).toBe(false);
+    }
   });
 });

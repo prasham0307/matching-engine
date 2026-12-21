@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Level } from '../lob';
-import { depthView, DepthView, sampleDepth } from './depth';
+import { depthView, DepthView, priceLabels, sampleDepth } from './depth';
 
 const TOP = 22; // room for the top label
 const PLOT = 152; // plot height in pixels
 const AXIS = 22; // room for the price labels
 const BASE = TOP + PLOT;
 const TWEEN_MS = 200;
-const CHAR = 7.5; // rough width of one mono digit at 12 to 13px
+const CHAR = 7.2; // one IBM Plex Mono digit at 12px (0.6em)
 
 // What gets drawn, in pixels, so a change of range or scale can be tweened like any other.
 interface Frame {
@@ -98,21 +98,9 @@ export function DepthChart({ bids, asks, version }: { bids: Level[]; asks: Level
   const ask = paths(shown.ask);
   const bestBid = view?.bids[0]?.price;
   const bestAsk = view?.asks[0]?.price;
-  const x = (p: number) => (view ? ((p - view.lo) / (view.hi - view.lo)) * width : 0);
   const labelY = BASE + 16;
 
-  // Price labels: the best prices sit against their walls, the range ends only where they do not collide.
-  const labels: { x: number; text: string; anchor: 'start' | 'end' }[] = [];
-  if (bestBid !== undefined) labels.push({ x: x(bestBid) - 4, text: String(bestBid), anchor: 'end' });
-  if (bestAsk !== undefined) labels.push({ x: x(bestAsk) + 4, text: String(bestAsk), anchor: 'start' });
-  if (view) {
-    const lo = Math.ceil(view.lo);
-    const hi = Math.floor(view.hi);
-    const leftEdge = Math.min(...labels.map((l) => (l.anchor === 'end' ? l.x - l.text.length * CHAR : l.x)));
-    const rightEdge = Math.max(...labels.map((l) => (l.anchor === 'start' ? l.x + l.text.length * CHAR : l.x)));
-    if (String(lo).length * CHAR + 16 < leftEdge) labels.push({ x: 0, text: String(lo), anchor: 'start' });
-    if (width - String(hi).length * CHAR - 16 > rightEdge) labels.push({ x: width, text: String(hi), anchor: 'end' });
-  }
+  const labels = view && width > 0 ? priceLabels(view, width, CHAR) : [];
   const spread = bestBid !== undefined && bestAsk !== undefined ? bestAsk - bestBid : undefined;
 
   return (
@@ -156,8 +144,8 @@ export function DepthChart({ bids, asks, version }: { bids: Level[]; asks: Level
                   {view.max}
                 </text>
                 {labels.map((l) => (
-                  <text key={l.text + l.anchor} className="depth-label" x={l.x} y={labelY} textAnchor={l.anchor}>
-                    {l.text}
+                  <text key={l.price} className="depth-label" x={l.x} y={labelY} textAnchor={l.anchor}>
+                    {l.price}
                   </text>
                 ))}
               </>

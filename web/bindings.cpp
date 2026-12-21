@@ -141,6 +141,21 @@ class Engine {
     const lob::OrderBook* book = engine_.book(symbol);
     return book == nullptr ? val::array() : queue_to_js(book->queue_depth(to_side(side)));
   }
+  // Price and total quantity of the best `max_levels` levels on one side, without the queues.
+  // Read-only, and cheap enough to call every frame on a book with many resting orders.
+  val levels(uint32_t symbol, const std::string& side, uint32_t max_levels) const {
+    val out = val::array();
+    const lob::OrderBook* book = engine_.book(symbol);
+    if (book == nullptr) return out;
+    const std::vector<std::pair<int64_t, uint64_t>> all = book->depth(to_side(side));
+    for (std::size_t i = 0; i < all.size() && i < max_levels; ++i) {
+      val l = val::object();
+      l.set("price", static_cast<double>(all[i].first));
+      l.set("totalQty", static_cast<double>(all[i].second));
+      out.call<void>("push", l);
+    }
+    return out;
+  }
   val symbols() const {
     val out = val::array();
     for (const uint32_t s : engine_.symbols()) out.call<void>("push", s);
@@ -375,6 +390,7 @@ EMSCRIPTEN_BINDINGS(lob) {
       .function("bestBid", &Engine::bestBid)
       .function("bestAsk", &Engine::bestAsk)
       .function("depth", &Engine::depth)
+      .function("levels", &Engine::levels)
       .function("symbols", &Engine::symbols)
       .function("symbolOf", &Engine::symbolOf)
       .function("restingOrders", &Engine::restingOrders);

@@ -1,4 +1,4 @@
-import type { Engine, Generator, Level, LobModule, NaiveMatcher, Side, Trade } from '../lob';
+import type { Engine, Level, LobModule, NaiveMatcher, Side, Trade } from '../lob';
 
 // State behind the Trade tab: one engine book (symbol 1), an optional NaiveMatcher that receives
 // every action as a cross-check, the trade tape and the text describing the latest action.
@@ -10,6 +10,20 @@ export const MAX_PRICE = 1_000_000;
 export const MAX_QTY = 1_000_000;
 export const RANDOM_SEED = 1;
 export const RANDOM_BATCH = 20;
+export const RANDOM_EMPTY_MID = 100; // where random orders centre when the book is empty
+export const RANDOM_MAX_QTY = 20;
+
+// A small seeded generator (mulberry32), so random batches repeat exactly after every reset.
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 // lob_demo's `scenario quiz` continues ids from 20, so its example order (buy 8 at 102) is #20.
 export const EXAMPLE_NEXT_ID = 20;
 
@@ -292,8 +306,7 @@ export class TradeSession {
 
   private engine!: Engine;
   private naive: NaiveMatcher | null = null;
-  private gen!: Generator;
-  private genIds = new Map<number, number>();
+  private rand = seededRandom(RANDOM_SEED);
   private log: Action[] = []; // every action since the last reset, to rebuild the reference
   private actions = 0;
 
@@ -355,30 +368,29 @@ export class TradeSession {
     return this.act({ kind: 'modify', id, price, qty });
   }
 
-  // Applies RANDOM_BATCH operations from the order generator (seed RANDOM_SEED, restarted on every
-  // reset). Generator ids are mapped onto this book's ids so they never clash with manual orders.
+  // Adds RANDOM_BATCH random limit orders around the current mid price (RANDOM_EMPTY_MID on an
+  // empty book). Each order sits 0 to 5 ticks behind the mid on its own side; about one in seven
+  // reaches one tick past it, so a batch fills both sides and makes a few trades. The generator
+  // restarts from RANDOM_SEED on every reset, so the same clicks give the same book.
   addRandom(): void {
     const before = this.snapshot();
     const firstSeq = this.tape.length + 1;
-    const counts = { limit: 0, market: 0, cancel: 0, modify: 0 };
+    const bid = this.bestBid();
+    const ask = this.bestAsk();
+    const mid = bid !== null && ask !== null ? (bid + ask) / 2 : (bid ?? ask ?? RANDOM_EMPTY_MID);
+    const int = (n: number) => Math.floor(this.rand() * n);
+    const sides = { buy: 0, sell: 0 };
     for (let i = 0; i < RANDOM_BATCH; i++) {
-      const op = this.gen.next();
-      let a: Action;
-      if (op.kind === 'limit' || op.kind === 'market') {
-        const id = this.nextId++;
-        this.genIds.set(op.id, id);
-        a = op.kind === 'limit' ? { kind: 'limit', id, side: op.side, price: op.price, qty: op.qty } : { kind: 'market', id, side: op.side, qty: op.qty };
-      } else {
-        const id = this.genIds.get(op.id);
-        if (id === undefined) continue; // the generator only targets ids it issued, so not expected
-        a = op.kind === 'cancel' ? { kind: 'cancel', id } : { kind: 'modify', id, price: op.price, qty: op.qty };
-      }
-      counts[op.kind]++;
-      this.run(a);
+      const side: Side = this.rand() < 0.5 ? 'buy' : 'sell';
+      const offset = int(7) - 1; // -1 crosses the mid, 0 to 5 rest behind it
+      const price = Math.max(MIN_PRICE, side === 'buy' ? Math.floor(mid) - offset : Math.ceil(mid) + offset);
+      sides[side]++;
+      this.run({ kind: 'limit', id: this.nextId++, side, price, qty: 1 + int(RANDOM_MAX_QTY) });
     }
-    const kinds = (Object.keys(counts) as (keyof typeof counts)[]).filter((k) => counts[k] > 0).map((k) => `${counts[k]} ${k}`);
     const trades = this.tape.length - firstSeq + 1;
-    this.explanation = `Applied ${RANDOM_BATCH} generated actions (seed ${RANDOM_SEED}): ${joinList(kinds)}; ${plural(trades, 'trade')}.`;
+    this.explanation =
+      `Added ${RANDOM_BATCH} random limit orders around ${mid} (seed ${RANDOM_SEED}): ` +
+      `${plural(sides.buy, 'buy')} and ${plural(sides.sell, 'sell')}; ${plural(trades, 'trade')}.`;
     this.touch(before, firstSeq);
   }
 
@@ -413,7 +425,6 @@ export class TradeSession {
   dispose(): void {
     this.engine.delete();
     this.naive?.delete();
-    this.gen.delete();
   }
 
   // ---- internals ----
@@ -421,11 +432,9 @@ export class TradeSession {
   private fresh(): void {
     this.engine?.delete();
     this.naive?.delete();
-    this.gen?.delete();
     this.engine = new this.lob.Engine();
     this.naive = this.verify.status === 'off' ? null : new this.lob.NaiveMatcher();
-    this.gen = new this.lob.Generator(RANDOM_SEED);
-    this.genIds.clear();
+    this.rand = seededRandom(RANDOM_SEED);
     this.log = [];
     this.actions = 0;
     this.nextId = 1;

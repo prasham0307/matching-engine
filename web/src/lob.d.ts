@@ -23,6 +23,11 @@ export interface Level {
   orders: QueuedOrder[];
 }
 
+export interface LevelTotal {
+  price: number;
+  totalQty: number;
+}
+
 interface Deletable {
   delete(): void;
 }
@@ -37,6 +42,8 @@ export interface Engine extends Deletable {
   bestBid(symbol: number): number | null;
   bestAsk(symbol: number): number | null;
   depth(symbol: number, side: Side): Level[];
+  // The best maxLevels levels without their queues: cheap on a large book.
+  levels(symbol: number, side: Side, maxLevels: number): LevelTotal[];
   symbols(): number[];
   symbolOf(id: number): number | null;
   restingOrders(): number;

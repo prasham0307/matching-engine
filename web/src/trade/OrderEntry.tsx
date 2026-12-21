@@ -135,7 +135,12 @@ export function OrderEntry({ onSubmit, onReset, onExample, onRandom }: Props) {
           {label}
         </button>
         <p className="hint key-hint">
-          <kbd>Enter</kbd> submits. <kbd>B</kbd> and <kbd>S</kbd> switch side.
+          <span className="nowrap">
+            <kbd>Enter</kbd> submits.
+          </span>{' '}
+          <span className="nowrap">
+            <kbd>B</kbd> and <kbd>S</kbd> switch side.
+          </span>
         </p>
         {form.type === 'market' && <p className="hint">A market order takes what it can and never rests.</p>}
       </form>

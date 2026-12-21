@@ -81,25 +81,51 @@ describe('example book (lob_demo scenario quiz)', () => {
 });
 
 describe('random orders', () => {
-  it('applies 20 generated actions with fixed seed, same result every time, reference agrees', () => {
+  it('adds 20 limit orders around 100 on an empty book, repeatably, and the reference agrees', () => {
     const run = () => {
       const s = new TradeSession(lob);
       s.addRandom();
-      const out = { text: s.explanation, resting: s.restingOrders(), trades: s.tradeCount(), verify: s.verify };
+      const out = {
+        text: s.explanation,
+        resting: s.restingOrders(),
+        trades: s.tradeCount(),
+        bids: s.depth('buy').length,
+        asks: s.depth('sell').length,
+        verify: s.verify,
+      };
       s.dispose();
       return out;
     };
     const a = run();
-    expect(a.text).toMatch(/^Applied 20 generated actions \(seed 1\): .+; \d+ trades?\.$/);
+    expect(a.text).toMatch(/^Added 20 random limit orders around 100 \(seed 1\): \d+ buys? and \d+ sells?; \d+ trades?\.$/);
     expect(a.verify).toEqual({ status: 'agree', checked: 20 });
+    // A visibly full book on both sides, with some crossing trades.
+    expect(a.resting).toBeGreaterThanOrEqual(12);
+    expect(a.bids).toBeGreaterThanOrEqual(3);
+    expect(a.asks).toBeGreaterThanOrEqual(3);
+    expect(a.trades).toBeGreaterThan(0);
     expect(run()).toEqual(a);
+  });
+
+  it('centres later batches on the current mid', () => {
+    const s = new TradeSession(lob);
+    s.submit({ side: 'buy', type: 'limit', price: '500', qty: '1' });
+    s.submit({ side: 'sell', type: 'limit', price: '510', qty: '1' });
+    s.addRandom();
+    expect(s.explanation).toMatch(/around 505 /);
+    const prices = [...s.depth('buy'), ...s.depth('sell')].map((l) => l.price);
+    expect(Math.min(...prices)).toBeGreaterThanOrEqual(495);
+    expect(Math.max(...prices)).toBeLessThanOrEqual(515);
+    s.dispose();
   });
 
   it('never reuses an id the user already took', () => {
     const s = new TradeSession(lob);
     s.submit(buy('1', '50'));
     s.addRandom();
-    expect(s.order(1)).toMatchObject({ id: 1, side: 'buy', price: 50 });
+    expect(s.nextId).toBe(22);
+    const ids = [...s.depth('buy'), ...s.depth('sell')].flatMap((l) => l.orders.map((o) => o.id));
+    expect(new Set(ids).size).toBe(ids.length);
     s.dispose();
   });
 });
