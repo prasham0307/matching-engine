@@ -52,6 +52,7 @@ export function ResultsTab() {
             value: v.ordersPerSec,
             text: `${v.ordersPerSec.toFixed(2)}M`,
             tip: `${v.name}: ${v.ordersPerSec.toFixed(2)}M orders/sec, ${v.instructions} instructions and ${v.allocCalls} allocator calls per order`,
+            accent: v === last,
           }))}
         />
       </Finding>
@@ -63,6 +64,7 @@ export function ResultsTab() {
           columns={PCTS.map(([key, name]) => ({ name: `${name}, ns`, max: VERSIONS[0][key] }))}
           rows={VERSIONS.map((v) => ({
             label: v.short,
+            accent: v === last,
             cells: PCTS.map(([key, name]) => ({ value: v[key], text: fmt(v[key]), tip: `${v.name}: ${name} ${fmt(v[key])} ns` })),
           }))}
         />
@@ -82,13 +84,13 @@ export function ResultsTab() {
         <Bars
           label="Missed trades by cause"
           max={MISSED_CAUSES[0].count}
-          bars={MISSED_CAUSES.map((c) => ({ label: c.label, value: c.count, text: fmt(c.count), tip: `${c.label}: ${c.count}`, faint: c.group === 'drift' }))}
+          bars={MISSED_CAUSES.map((c) => ({ label: c.label, value: c.count, text: fmt(c.count), tip: `${c.label}: ${c.count}`, accent: c.group === 'spread' }))}
         />
         <h3 className="res-sub res-gap">Engine trades NSE never made ({NSE_MATCH.after.extra})</h3>
         <Bars
           label="Extra trades by cause"
           max={MISSED_CAUSES[0].count}
-          bars={EXTRA_CAUSES.map((c) => ({ label: c.label, value: c.count, text: fmt(c.count), tip: `${c.label}: ${c.count}`, faint: c.group === 'drift' }))}
+          bars={EXTRA_CAUSES.map((c) => ({ label: c.label, value: c.count, text: fmt(c.count), tip: `${c.label}: ${c.count}`, accent: c.group === 'spread' }))}
         />
       </Finding>
 
@@ -98,8 +100,8 @@ export function ResultsTab() {
           label="Share of resting orders on the fallback"
           max={100}
           bars={[
-            { label: 'Window at price 0', value: WINDOWS.fallbackBefore, text: `${WINDOWS.fallbackBefore}%`, tip: `Window at 0: ${WINDOWS.fallbackBefore}% on the fallback`, faint: true },
-            { label: 'Centred on each contract', value: WINDOWS.fallbackAfter, text: `${WINDOWS.fallbackAfter}%`, tip: `Centred: ${WINDOWS.fallbackAfter}% on the fallback` },
+            { label: 'Window at price 0', value: WINDOWS.fallbackBefore, text: `${WINDOWS.fallbackBefore}%`, tip: `Window at 0: ${WINDOWS.fallbackBefore}% on the fallback` },
+            { label: 'Centred on each contract', value: WINDOWS.fallbackAfter, text: `${WINDOWS.fallbackAfter}%`, tip: `Centred: ${WINDOWS.fallbackAfter}% on the fallback`, accent: true },
           ]}
         />
         <h3 className="res-sub res-gap">Matching speed, events per second</h3>
@@ -107,8 +109,8 @@ export function ResultsTab() {
           label="Matching events per second"
           max={WINDOWS.matchingBefore}
           bars={[
-            { label: 'Window at price 0', value: WINDOWS.matchingBefore, text: fmt(WINDOWS.matchingBefore), tip: `Window at 0: ${fmt(WINDOWS.matchingBefore)} events/s`, faint: true },
-            { label: 'Centred on each contract', value: WINDOWS.matchingAfter, text: fmt(WINDOWS.matchingAfter), tip: `Centred: ${fmt(WINDOWS.matchingAfter)} events/s` },
+            { label: 'Window at price 0', value: WINDOWS.matchingBefore, text: fmt(WINDOWS.matchingBefore), tip: `Window at 0: ${fmt(WINDOWS.matchingBefore)} events/s` },
+            { label: 'Centred on each contract', value: WINDOWS.matchingAfter, text: fmt(WINDOWS.matchingAfter), tip: `Centred: ${fmt(WINDOWS.matchingAfter)} events/s`, accent: true },
           ]}
         />
       </Finding>

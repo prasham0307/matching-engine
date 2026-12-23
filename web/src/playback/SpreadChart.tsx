@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Sample, SAMPLES_KEEP } from './session';
+import type { Sample } from './session';
 
 const TOP = 22;
 const AXIS = 22;
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
-// Best bid and best ask over the last SAMPLES_KEEP samples, newest at the right, as stepped lines
-// with the spread between them shaded. Same marks and tokens as the Trade tab's depth chart.
+// Best bid and best ask over the session's samples (its most recent SAMPLES_KEEP), oldest at the
+// left edge and newest at the right, as stepped lines with the spread between them shaded. Same marks and tokens as the Trade tab's depth chart.
 export function SpreadChart({ samples, plot = 152 }: { samples: Sample[]; plot?: number }) {
   const PLOT = plot;
   const BASE = TOP + PLOT;
@@ -24,8 +24,8 @@ export function SpreadChart({ samples, plot = 152 }: { samples: Sample[]; plot?:
   const lo = prices.length ? Math.min(...prices) - 1 : 0;
   const hi = prices.length ? Math.max(...prices) + 1 : 1;
   const y = (p: number) => TOP + ((hi - p) / (hi - lo)) * PLOT;
-  const slot = width / (SAMPLES_KEEP - 1);
-  const x = (i: number) => width - (samples.length - 1 - i) * slot;
+  const slot = width / Math.max(1, samples.length); // the samples always fill the width
+  const x = (i: number) => i * slot;
 
   // One stepped path per side, broken wherever that side of the book was empty.
   const line = (key: 'bid' | 'ask') => {
@@ -85,8 +85,8 @@ export function SpreadChart({ samples, plot = 152 }: { samples: Sample[]; plot?:
                   {lo}
                 </text>
                 {/* The oldest action number, only where it clears the newest one at the right. */}
-                {x(0) + (7 + fmt(samples[0].action).length + fmt(last.action).length) * 7.2 + 16 < width && (
-                  <text className="depth-label" x={Math.max(0, x(0))} y={BASE + 16}>
+                {samples.length > 1 && (7 + fmt(samples[0].action).length + fmt(last.action).length) * 7.2 + 16 < width && (
+                  <text className="depth-label" x={0} y={BASE + 16}>
                     action {fmt(samples[0].action)}
                   </text>
                 )}

@@ -21,7 +21,7 @@ export interface Bar {
   text: string; // the value as shown at the end of the bar
   sub?: ReactNode; // a second line under the label
   tip: string; // tooltip
-  faint?: boolean;
+  accent?: boolean; // the bar the title is about; the rest are neutral
 }
 
 const BAR = 12;
@@ -50,7 +50,7 @@ export function Bars({ bars, max, label }: { bars: Bar[]; max: number; label: st
             </div>
             {width > 0 && (
               <svg width={width} height={BAR + 4} aria-hidden="true">
-                <path className={b.faint ? 'res-bar faint' : 'res-bar'} d={barPath(0, 2, w, BAR)} />
+                <path className={b.accent ? 'res-bar accent' : 'res-bar'} d={barPath(0, 2, w, BAR)} />
                 <text className="depth-label res-value" x={w + 6} y={BAR + 1}>
                   {b.text}
                 </text>
@@ -98,6 +98,7 @@ export function StackedBar({ parts, total, height = 16, tip }: { parts: Segment[
 
 export interface GridRow {
   label: string;
+  accent?: boolean;
   cells: { value: number; text: string; tip: string }[];
 }
 
@@ -120,7 +121,7 @@ export function BarGrid({ columns, rows, label }: { columns: { name: string; max
             <th scope="row">{r.label}</th>
             {r.cells.map((c, i) => (
               <td key={i} title={c.tip}>
-                <GridBar value={c.value} max={columns[i].max} text={c.text} />
+                <GridBar value={c.value} max={columns[i].max} text={c.text} accent={r.accent} />
               </td>
             ))}
           </tr>
@@ -130,7 +131,7 @@ export function BarGrid({ columns, rows, label }: { columns: { name: string; max
   );
 }
 
-function GridBar({ value, max, text }: { value: number; max: number; text: string }) {
+function GridBar({ value, max, text, accent }: { value: number; max: number; text: string; accent?: boolean }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const room = Math.max(0, width - text.length * CHAR - 6);
   const w = Math.max(2, (value / max) * room);
@@ -138,7 +139,7 @@ function GridBar({ value, max, text }: { value: number; max: number; text: strin
     <div ref={ref} className="res-grid-cell">
       {width > 0 && (
         <svg width={width} height={BAR + 4} aria-hidden="true">
-          <path className="res-bar" d={barPath(0, 2, w, BAR)} />
+          <path className={accent ? 'res-bar accent' : 'res-bar'} d={barPath(0, 2, w, BAR)} />
           <text className="depth-label res-value" x={w + 4} y={BAR + 1}>
             {text}
           </text>

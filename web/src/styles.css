@@ -42,6 +42,12 @@ a:hover {
   outline-offset: 1px;
 }
 
+/* Browsers also turn :focus-visible on when any key (a shortcut, say) is pressed after a click.
+   While focus came from the pointer (focusSource.ts), tabs and buttons show no outline. */
+[data-focus-source='pointer'] :is(a, button):focus-visible {
+  outline: none;
+}
+
 .mono,
 .num {
   font-family: var(--font-mono);
@@ -167,6 +173,10 @@ a:hover {
   color: var(--text-2);
   font-weight: var(--weight-medium);
   white-space: nowrap;
+}
+
+.tab:focus-visible {
+  outline-offset: -2px; /* the tab row scrolls sideways, so it would clip an outer outline */
 }
 
 .tab:hover {
@@ -1454,11 +1464,11 @@ kbd {
 }
 
 .res-bar {
-  fill: var(--series-1);
+  fill: var(--chart-neutral);
 }
 
-.res-bar.faint {
-  fill: var(--border-strong);
+.res-bar.accent {
+  fill: var(--accent);
 }
 
 .res-value {
@@ -1487,26 +1497,26 @@ kbd {
 
 span.res-exact,
 .res-stack .res-exact {
-  fill: var(--series-1);
-  background: var(--series-1);
+  fill: var(--accent);
+  background: var(--accent);
 }
 
 span.res-different,
 .res-stack .res-different {
-  fill: var(--series-2);
-  background: var(--series-2);
+  fill: var(--chart-neutral-strong);
+  background: var(--chart-neutral-strong);
 }
 
 span.res-missed,
 .res-stack .res-missed {
-  fill: var(--series-3);
-  background: var(--series-3);
+  fill: var(--chart-missed);
+  background: var(--chart-missed);
 }
 
 span.res-extra,
 .res-stack .res-extra {
-  fill: var(--text-3);
-  background: var(--text-3);
+  fill: var(--chart-neutral);
+  background: var(--chart-neutral);
 }
 
 .res-match {
@@ -1594,7 +1604,7 @@ span.res-extra,
   cursor: default;
 }
 
-.replay-pick .btn:focus-within {
+:root:not([data-focus-source='pointer']) .replay-pick .btn:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1746,19 +1756,19 @@ span.res-extra,
 }
 
 .replay-mark.exact::before {
-  background: var(--series-1);
+  background: var(--accent);
 }
 
 .replay-mark.different::before {
-  background: var(--series-2);
+  background: var(--chart-neutral-strong);
 }
 
 .replay-mark.missed::before {
-  background: var(--series-3);
+  background: var(--chart-missed);
 }
 
 .replay-mark.extra::before {
-  background: var(--text-3);
+  background: var(--chart-neutral);
 }
 
 @media (max-width: 1023px) {
